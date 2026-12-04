@@ -41,8 +41,9 @@ session is billing to.
      Easy, but bottom right, not top left.
   3. `PromptHint` `tail` (terminal), `StatusLine` (terminal) or
      `$.ui.status(text)`.
-- *Verdict.* Feasible. Exact top-left placement needs option 1 and a test of
-  how it looks; options 2–3 are a safe fallback.
+- *Verdict.* Feasible. Exact top-left placement needs option 1, so only in
+  the fullscreen layout, and a test of how it looks; on the main screen,
+  options 2–3 are the fallback.
 
 ## 2. Render the "related items" ids an output style appends, and show which are still open
 
@@ -64,11 +65,15 @@ addressed.
   rewrite `text` to drop the block and draw the items under it, rather than
   redrawing the reply word by word.
 - *Open items.* `$.state` atoms keep the list for the session (`$.store`
-  across sessions); a pane (`$.ui.open`) or an `AbovePrompt`
-  band shows the unaddressed ones; a slash command lists or ticks them off.
+  across sessions); an `AbovePrompt` band shows the unaddressed ones, or a
+  pane (`$.ui.open`: docked beside the transcript in fullscreen from 110
+  columns, else inline above the prompt); a slash command lists or ticks them
+  off.
 - *"Addressed".* A `prompt.submit` hook sees every prompt I send, so an id I
   type closes it; later replies that mention the id can close it too. Manual
-  tick-off via a Button in the pane. Which rules to use is a decision.
+  tick-off via a Button in the band or pane: in the terminal a Button is
+  pressed by a click (fullscreen layout only) or by its hotkey once the band
+  has focus (ctrl+x tab), so it works on the main screen too. Which rules to use is a decision.
 - *Verdict.* Feasible; the work is the parser for the
   style's format and choosing the "addressed" rules.
 
@@ -125,11 +130,25 @@ small buttons by the code block:
   in the prompt box (`replace`, `append` or `insert`). Whether a leading `!`
   in a filled draft switches the box to bash mode, as typing it does, needs a
   test.
+- *Pressing the buttons (CLI).* A Button drawn in a reply's code block is
+  pressed only by a mouse click, and the terminal reports clicks only in the
+  fullscreen layout; hotkeys reach Buttons in the band above the prompt or a
+  pane, not in the transcript. So on the main screen, in-block buttons can't
+  be pressed. Ways round it:
+  1. In-block buttons, fullscreen layout only.
+  2. An `AbovePrompt` band listing the last reply's shell snippets, each with
+     copy and run Buttons on hotkeys (ctrl+x tab, then `c1`/`r1`-style keys).
+     Works on the main screen.
+  3. A slash command, `/snip [n]` and `/snip copy [n]`, that fills the prompt
+     or copies. Works anywhere, no focus dance.
+  The in-block part can still show a number label (`[1]`) so the snippet is
+  easy to name in 2 or 3.
 - *Which blocks.* Every shell fence is simplest. Narrower: an
   `AssistantMessage` hook reads the reply's text, so the mod can mark only
   fences after "run this in your terminal"-type wording and the `CodeBlock`
   hook adds buttons to those.
 - *Caveats.* Multi-line snippets in bash mode, and a cloud session's `!`
   running in the container rather than my own terminal.
-- *Verdict.* Feasible in the terminal; the `!` bash-mode fill is the one
-  thing to check.
+- *Verdict.* Feasible. Clickable in-block buttons need the fullscreen
+  layout; the band or slash command work everywhere. The `!` bash-mode fill
+  is the one thing to check.
