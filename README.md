@@ -1,7 +1,8 @@
 # claude-mods
 
-<One sentence: what this collection is for, and why these packages share a
-repo rather than having one each.>
+Claude Code mods: plugins with a hooks module that change what Claude Code
+draws and does, installed through `claude plugin`. They share a repo because
+they are built, tested and released the same way.
 
 Every package under `packages/` is versioned, released and installed on its
 own. A fault in one says nothing about another, so each can be fixed and
@@ -11,6 +12,7 @@ shipped without touching the rest.
 
 | Package | What it does |
 | --- | --- |
+| [`id-notes`](packages/id-notes/) | Marks reference ids a reply left unexplained in bold orange, with a hover card saying what each one is |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
 ## Install a package

@@ -1,0 +1,7 @@
+kit=1.5.0
+name=id-notes
+kind=mod
+slug=lenny1882/claude-mods
+monorepo=1
+release=1
+payload=plugin lib
