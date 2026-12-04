@@ -76,8 +76,9 @@ notice that never reaches the session text), viewable later from a slash
 command or panel, so they aren't lost when they scroll or time out.
 
 **Research (2026-12-04, Claude Code 2.1.336 mod API).**
-- *Load order.* Hooks modules load before `session.start`, and records made
-  while modules load wait for them, so startup rows are seen.
+- *Load order.* A mod hooks `session.start` and `classic.SessionStart`, so it
+  is in place for startup; whether every startup notice comes after the
+  modules load needs the test below.
 - *What a mod can hear:*
   - `session.append` with door `notice` (system notices the transcript shows)
     and `hook-context` (a settings hook's context), with the row's `origin`
