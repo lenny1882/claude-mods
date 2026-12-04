@@ -32,10 +32,6 @@ as referenceable ids after the reply. A mod that draws that list as a panel
 (not raw text) and keeps a running list across the session of ids not yet
 addressed.
 
-**Overlap.** Close to `id-notes`, which already finds ids in a reply and
-draws cards for them. May be better as a feature of `id-notes` than a new
-package.
-
 **To find out.** Whether a mod can see the active output style or only the
 reply text; what counts as "addressed" (I reply with the id, Claude
 refers to it later, or I tick it off by hand).
