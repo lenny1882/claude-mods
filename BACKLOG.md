@@ -6,6 +6,10 @@ package's own `BACKLOG.md`.
 **Scope.** Every mod here is for the CLI (the terminal surface) only. None
 needs to draw in the desktop app, VS Code or the mobile apps.
 
+**Open question.** Whether I run the CLI in the fullscreen layout or on the
+main screen is not known yet. It decides the design of items 1 and 4, which
+each have a fullscreen-only option and a main-screen fallback.
+
 - **1.** Show the subscription account's domain at the top left of the prompt bar.
 - **2.** Render the "related items" ids an output style appends to a reply, and show which are still open.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
