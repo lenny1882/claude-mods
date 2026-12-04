@@ -1,0 +1,5 @@
+kit=1.5.0
+name=claude-mods
+kind=monorepo
+slug=lenny1882/claude-mods
+release=1
