@@ -3,6 +3,9 @@
 Ideas for new mods. A bug or change to an existing package goes in that
 package's own `BACKLOG.md`.
 
+**Scope.** Every mod here is for the CLI (the terminal surface) only. None
+needs to draw in the desktop app, VS Code or the mobile apps.
+
 - **1.** Show the subscription account's domain at the top left of the prompt bar.
 - **2.** Render the "related items" ids an output style appends to a reply, and show which are still open.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
@@ -33,11 +36,11 @@ session is billing to.
   session name's slot is not a hookable site. Candidates, best first:
   1. `BesidePrompt` cell with a `position: "absolute"` Box anchored above the
      prompt: it may paint over the prompt's rules, so it can sit on the top
-     border. Terminal fullscreen layout and desktop Code tab only.
+     border. Terminal fullscreen layout only (`/config` → fullscreen).
   2. `SessionMode`: the dim labels at the right of the prompt footer
-     (terminal and desktop). Easy, but bottom right, not top left.
+     Easy, but bottom right, not top left.
   3. `PromptHint` `tail` (terminal), `StatusLine` (terminal) or
-     `$.ui.status(text)` (any surface).
+     `$.ui.status(text)`.
 - *Verdict.* Feasible. Exact top-left placement needs option 1 and a test of
   how it looks; options 2–3 are a safe fallback.
 
@@ -61,12 +64,12 @@ addressed.
   rewrite `text` to drop the block and draw the items under it, rather than
   redrawing the reply word by word.
 - *Open items.* `$.state` atoms keep the list for the session (`$.store`
-  across sessions); a pane (`$.ui.open`, any surface) or an `AbovePrompt`
+  across sessions); a pane (`$.ui.open`) or an `AbovePrompt`
   band shows the unaddressed ones; a slash command lists or ticks them off.
 - *"Addressed".* A `prompt.submit` hook sees every prompt I send, so an id I
   type closes it; later replies that mention the id can close it too. Manual
   tick-off via a Button in the pane. Which rules to use is a decision.
-- *Verdict.* Feasible on every surface; the work is the parser for the
+- *Verdict.* Feasible; the work is the parser for the
   style's format and choosing the "addressed" rules.
 
 ## 3. Keep the notifications shown while Claude Code starts
@@ -114,11 +117,10 @@ small buttons by the code block:
 - *The block.* A `CodeBlock` `ui.render` hook gets each top-level fenced
   block of a reply (`language`, `source`, `isClosed`), and a matcher on
   `language` (`bash`, `sh`, `shell`, `zsh`, `console`) keeps it to shell
-  fences. Terminal surface only. On desktop and mobile, code blocks already
-  have a copy button, and an `AssistantMessage` hook could add the
-  "run" button under the reply instead.
+  fences. The site is raised on the terminal surface only, which fits the
+  CLI-only scope.
 - *Copy.* `$.ui.copy({ text, surface: e.surface })`, the terminal through its
-  clipboard tool or OSC 52, a remote app through its own clipboard.
+  clipboard tool or OSC 52.
 - *Into the prompt.* `$.prompt.fill({ text: "!" + source })` puts the draft
   in the prompt box (`replace`, `append` or `insert`). Whether a leading `!`
   in a filled draft switches the box to bash mode, as typing it does, needs a
