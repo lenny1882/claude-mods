@@ -24,23 +24,26 @@ no colour, `hover` or nested `Text` can be put on a word inside it. Inline
 orange with a hover card therefore needs the mod's own word-by-word drawing,
 which is what drops the markdown.
 
-**The fix.** Let Claude Code draw the block (`await next(e)`, or `next` with
-the text rewritten), keeping its margin, colour and markdown, and carry the
-notes beside it. Three ways, one to be chosen:
+**The fix.** Let Claude Code draw the block (`next` with the text rewritten),
+keeping its margin, colour and markdown, and carry the notes in a chip row
+under it:
 
-1. Ids rewritten to `**id**` in the text Claude Code draws; under the block, one
-   dim line per id, `<id>: <what it is>`. No hover; one row per id.
-2. Ids rewritten to `**id**`; under the block, one row of orange id chips, each
-   revealing its card on hover.
-3. The word-by-word drawing kept for paragraphs that hold no markdown, with the
-   top margin put back; a heading, list, quote or table holding an id gets
-   `**id**` only.
+1. Each marked id outside code is rewritten to `**id**` in the text Claude
+   Code draws, so it shows bold in the normal text colour.
+2. Under each reply block holding a marked id, one row of chips, one per
+   marked id in that block, in the order they first appear, each the id in
+   bold orange (`#ff8700`), two columns apart.
+3. Pointing at a chip draws it inverse and reveals its card above the row:
+   the id in bold orange, then `: <what it is>`, in a rounded orange border.
+4. A reply with no marked id is drawn untouched and gets no chip row.
+5. The word-by-word drawing and `split()` in `register.tsx` are removed.
 
 **Done when.** A reply holding a marked id in each of: a heading, bold, italic,
 a link, a bullet, a nested bullet, a numbered list, a quote, a table cell, a
 long wrapping paragraph, and a paragraph beside a fenced block and inline code,
 draws every one of them as an unmarked reply does, with the top margin and
-text colour unchanged, and shows each id's note in the chosen way.
+text colour unchanged, each id bold; the chip row under it holds one chip per
+id, and pointing at each chip shows that id's card.
 
 ## 2. `bareIds` misses an id at the end of a list line when another list line follows it
 

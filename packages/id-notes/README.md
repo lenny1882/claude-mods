@@ -13,8 +13,10 @@ that are each versioned, released and installed on their own.
 
 ## What you actually see
 
-A moment after a reply finishes, each unexplained id in it turns bold orange.
-Hovering an id shows a card with the id and one line saying what it is.
+A moment after a reply finishes, each unexplained id in it turns bold, and a
+row of orange chips appears under the reply, one per id. Hovering a chip shows
+a card with the id and one line saying what it is. The reply keeps its own
+markdown, margin and text colour.
 
 Ids the reply explains are left alone: an id followed by its description
 ("F17: the generated-files hook"), one in parentheses after it ("the hook
@@ -85,9 +87,10 @@ Two hooks in `plugin/hooks/register.tsx`:
   back, it asks `$.model.fork` at low effort for one line per id, and stores
   the reply and its notes in `$.state`. Subagent turns are skipped.
 - **`ui.render`** on `AssistantMessage` looks up the stored notes for the reply
-  block being drawn. It redraws each paragraph that holds a marked id as a row
-  of words, each id in bold orange with a hover group that reveals its card.
-  Every other paragraph, and fenced code, is drawn as markdown.
+  block being drawn. `embolden` rewrites each marked id outside code to
+  `**id**` and Claude Code draws the block from that text. Under it the hook
+  adds one orange chip per marked id, each with a hover group that reveals its
+  card.
 
 An id explained in the reply before this one passes, so a reply can go on
 using an id the one before it explained. One explained only in an earlier reply
@@ -96,10 +99,10 @@ does not pass.
 `detect.ts` is a port of claude-guard-hooks' `check-bare-references.sh`, and
 flags the same ids.
 
-The redraw relies on `ui.render` replacing a whole reply block, on its hover
-groups, and on Claude Code drawing a reply block as a two-column bullet then
-the text. A Claude Code change to any of these shows as marked paragraphs
-drawn without the bullet, ids not lighting on hover, or no marking at all.
+The chip row relies on `ui.render` passing a rewritten `text` to Claude
+Code's own drawing of a reply block, and on its hover groups. A Claude Code
+change to either shows as ids drawn without bold, chips that show no card on
+hover, or no marking at all.
 
 ## Tests
 

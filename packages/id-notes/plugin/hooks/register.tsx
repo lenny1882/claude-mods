@@ -1,8 +1,9 @@
 // A reply that names a reference id without saying what it is (an F-number, an
 // answer code like 1b, a decision id like D-18, "item 12") leaves the reader to
 // scroll back or ask. After the turn this mod asks a forked model for one line
-// per bare id and redraws the reply with each id in bold orange, its line shown
-// in a card on hover.
+// per bare id. Claude Code then draws the reply with each such id in bold, and
+// under it a row of orange chips, one per id, each showing its line in a card
+// on hover.
 //
 // detect.ts decides what counts as bare. It is a port of claude-guard-hooks'
 // check-bare-references.sh, which this mod replaces.
@@ -39,32 +40,39 @@ const hash = (s: string) => {
   return (h >>> 0).toString(36)
 }
 
-type Chunk ={ text: string; isMarked: boolean }
-
-// Splits a reply block into paragraphs on blank lines, keeping a fenced block
-// whole. A paragraph holding a marked id is drawn by this mod; the rest stay
-// markdown.
-function split(text: string, re: RegExp): Chunk[] {
-  const out: Chunk[] = []
-  let buf: string[] = []
+// Rewrites each marked id outside code to **id**, so Claude Code draws it bold
+// in the reply's own text colour, and returns the ids found in the order they
+// first appear. An id already inside a bold run is left as written.
+export function embolden(text: string, ids: readonly string[]): { text: string; found: string[] } {
+  const re = idPattern(ids)
+  const found: string[] = []
   let inFence = false
-  const flush = () => {
-    if (buf.length === 0) return
-    const t = buf.join('\n')
-    re.lastIndex = 0
-    out.push({ text: t, isMarked: !/^\s*(```|~~~)/.test(t) && re.test(t.replace(/`[^`\n]*`/g, '')) })
-    buf = []
-  }
-  for (const line of text.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
-    if (!inFence && line.trim() === '') {
-      flush()
-      continue
+  const lines = text.split('\n').map(line => {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence
+      return line
     }
-    buf.push(line)
-  }
-  flush()
-  return out
+    if (inFence) return line
+    return line
+      .split(/(`[^`\n]*`)/)
+      .map((seg, k) => {
+        if (k % 2 === 1) return seg
+        let out = ''
+        let last = 0
+        for (const m of seg.matchAll(re)) {
+          const id = keyOf(ids, m[0])
+          const at = m.index ?? 0
+          if (id === undefined) continue
+          if (!found.includes(id)) found.push(id)
+          const isBold = (seg.slice(0, at).match(/\*\*/g) ?? []).length % 2 === 1
+          out += seg.slice(last, at) + (isBold ? m[0] : `**${m[0]}**`)
+          last = at + m[0].length
+        }
+        return out + seg.slice(last)
+      })
+      .join('')
+  })
+  return { text: lines.join('\n'), found }
 }
 
 export const register: Register = on => {
@@ -114,104 +122,47 @@ export const register: Register = on => {
     const ids = Object.keys(mark.notes)
     if (ids.length === 0) return next(e)
 
-    const re = idPattern(ids)
-    const chunks = split(text, re)
-    if (!chunks.some(c => c.isMarked)) return next(e)
+    const { text: bold, found } = embolden(text, ids)
+    if (found.length === 0) return next(e)
 
-    const { Box, Text, Markdown } = $.ui.resolve(e)
+    // Claude Code draws the block, bullet, margin, colour and markdown as for
+    // any reply; the chip row goes under it.
+    const drawn = await next({ ...e, props: { ...e.props, text: bold } })
+    const { Box, Text } = $.ui.resolve(e)
+    const scope = (id: string) => `${hash(block)}.${id}`.slice(0, 64)
 
-    // Claude Code draws a reply block as a row: a two-column left column
-    // holding the bullet on the reply's first block, then the content. An own
-    // tree replaces that row, so it is drawn here the same way.
+    // Each chip lights its own hover group, which reveals its card over the
+    // rows above the chip row.
     return (
-      <Box flexDirection="row" width="100%">
-        <Box minWidth={2}>
-          <Text color="text">{e.props.isFirstOfReply ? '●' : ' '}</Text>
-        </Box>
-      <Box flexDirection="column" flexGrow={1} flexShrink={1} gap={1}>
-        {chunks.map((c, i) => {
-          if (!c.isMarked) return <Markdown key={`m${i}`} text={c.text} />
-
-          // Inline markdown markers are dropped in a marked paragraph; its
-          // inline code keeps its text.
-          const plain = c.text.replace(/\*\*|__/g, '').replace(/`([^`\n]*)`/g, '$1')
-          // One hover group per id in this paragraph: only a pointer on that
-          // id's own Text lights the group, and the group's card is revealed.
-          // A Text nested in a Text cannot light a group on the terminal, so
-          // each word is its own Text in a wrapping row, an id kept joined to
-          // the punctuation around it ("K9.") and whole when it holds a space
-          // ("item 12").
-          const scope = (id: string) => `${hash(block)}.${i}.${id}`.slice(0, 64)
-          const here = new Set<string>()
-          const words = (line: string) => {
-            const out: { text: string; id?: string }[][] = []
-            let cur: { text: string; id?: string }[] = []
-            line.split(re).forEach((seg, j) => {
-              const id = j % 2 === 1 ? keyOf(ids, seg) : undefined
-              if (id !== undefined) {
-                here.add(id)
-                cur.push({ text: seg, id })
-                return
-              }
-              seg.split(/ +/).forEach((p, k) => {
-                if (k > 0 && cur.length > 0) {
-                  out.push(cur)
-                  cur = []
-                }
-                if (p !== '') cur.push({ text: p })
-              })
-            })
-            if (cur.length > 0) out.push(cur)
-            return out
-          }
-          const lines = plain.split('\n').map(words)
-          return (
-            <Box key={`p${i}`} flexDirection="column">
-              {lines.map(line => (
-                <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-                  {line.map(word =>
-                    word.length === 1 && word[0]?.id === undefined ? (
-                      <Text>{word[0]?.text}</Text>
-                    ) : (
-                      <Box flexDirection="row">
-                        {word.map(b =>
-                          b.id !== undefined ? (
-                            <Text bold color={ORANGE} hover={{ scope: scope(b.id), inverse: true }}>
-                              {b.text}
-                            </Text>
-                          ) : (
-                            <Text>{b.text}</Text>
-                          ),
-                        )}
-                      </Box>
-                    ),
-                  )}
-                </Box>
-              ))}
-              {[...here].map(id => (
-                <Box
-                  position="absolute"
-                  top={-3}
-                  left={2}
-                  display="none"
-                  hover={{ scope: scope(id), display: 'flex' }}
-                  borderStyle="round"
-                  borderColor={ORANGE}
-                  backgroundColor="black"
-                  paddingX={1}
-                >
-                  <Text>
-                    <Text bold color={ORANGE}>
-                      {id}
-                    </Text>
-                    {`: ${mark.notes[id]}`}
-                  </Text>
-                </Box>
-              ))}
+      <Box flexDirection="column">
+        {drawn}
+        <Box flexDirection="row" marginTop={1} marginLeft={2} columnGap={2}>
+          {found.map(id => (
+            <Text bold color={ORANGE} hover={{ scope: scope(id), inverse: true }}>
+              {id}
+            </Text>
+          ))}
+          {found.map(id => (
+            <Box
+              position="absolute"
+              top={-3}
+              left={0}
+              display="none"
+              hover={{ scope: scope(id), display: 'flex' }}
+              borderStyle="round"
+              borderColor={ORANGE}
+              backgroundColor="black"
+              paddingX={1}
+            >
+              <Text>
+                <Text bold color={ORANGE}>
+                  {id}
+                </Text>
+                {`: ${mark.notes[id]}`}
+              </Text>
             </Box>
-          )
-        })}
-      </Box>
+          ))}
+        </Box>
       </Box>
     )
   })

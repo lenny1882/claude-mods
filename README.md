@@ -12,7 +12,7 @@ shipped without touching the rest.
 
 | Package | What it does |
 | --- | --- |
-| [`id-notes`](packages/id-notes/) | Marks reference ids a reply left unexplained in bold orange, with a hover card saying what each one is |
+| [`id-notes`](packages/id-notes/) | Marks reference ids a reply left unexplained in bold, with a row of orange chips under the reply whose hover cards say what each one is |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
 ## Install a package

@@ -25,15 +25,15 @@ cd "$TMP" || exit 1
 . "$REPO/test/installer-tests.sh"
 
 echo "behaviour"
-# The behaviour tests are plugin/test/detect.test.ts, run by `claude plugin
-# test`. The installer tests above only check its exit status; this checks
-# every test in the file ran, so a test file that stops loading is not a pass.
+# The behaviour tests are plugin/test/*.test.ts*, run by `claude plugin test`.
+# The installer tests above only check its exit status; this checks every test
+# in those files ran, so a test file that stops loading is not a pass.
 CLAUDE_CONFIG_DIR="$CLAUDE_DIR" claude plugin test "$REPO/plugin" >"$TMP/bt" 2>&1
-want=$(grep -c "^test(" "$REPO/plugin/test/detect.test.ts")
+want=$(cat "$REPO"/plugin/test/*.test.ts* | grep -c "^test(")
 got=$(sed -n 's/^ *\([0-9][0-9]*\) pass$/\1/p' "$TMP/bt")
 grep -q '^ *0 fail$' "$TMP/bt" && [ "$got" = "$want" ] \
-  && ok "detect.test.ts: all $want tests ran and passed" \
-  || no "detect.test.ts: all $want tests ran and passed" "$(grep -v '^$' "$TMP/bt" | tail -12)"
+  && ok "plugin tests: all $want tests ran and passed" \
+  || no "plugin tests: all $want tests ran and passed" "$(grep -v '^$' "$TMP/bt" | tail -12)"
 
 # The mod keeps what it learns in $.state only; nothing it ships writes a file.
 grep -n -E '/tmp/|\$\.process|\$\.fs\.write' "$REPO/plugin/hooks/"*.ts* >"$TMP/w" \

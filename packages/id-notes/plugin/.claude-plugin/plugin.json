@@ -1,1 +1,1 @@
-{"name":"id-notes","version":"0.0.0","description":"Marks reference ids a reply left unexplained in bold orange, with a hover card saying what each one is","types":"./types/index.d.ts"}
+{"name":"id-notes","version":"0.0.0","description":"Marks reference ids a reply left unexplained in bold, with a row of orange chips under the reply whose hover cards say what each one is","types":"./types/index.d.ts"}
