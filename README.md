@@ -34,6 +34,11 @@ exists. To pin a version instead:
 Each package's own README has the same lines with its name filled in, and
 covers updating and uninstalling.
 
+## Backlog
+
+Ideas for new mods are in [`BACKLOG.md`](BACKLOG.md); each package keeps
+its own `BACKLOG.md` for its bugs and changes.
+
 ## Tests
 
     ./test/run-tests.sh
