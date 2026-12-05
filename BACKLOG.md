@@ -8,7 +8,9 @@ needs to draw in the desktop app, VS Code or the mobile apps.
 
 **Open question.** Whether I run the CLI in the fullscreen layout or on the
 main screen is not known yet. It decides the design of items 1 and 4, which
-each have a fullscreen-only option and a main-screen fallback.
+each have a fullscreen-only option and a main-screen fallback. A clue:
+`id-notes`' hover cards work for me, so the terminal does report the pointer;
+the API says clicks are reported only in fullscreen, so I may well be in it.
 
 - **1.** Show the subscription account's domain at the top left of the prompt bar.
 - **2.** Render the "related items" ids an output style appends to a reply, and show which are still open.
@@ -186,20 +188,23 @@ text on the line directly above it, at the left. Nothing shows otherwise.
   `--resume` don't pass `session.append`; for those, read the `timestamp`
   field of the transcript file (its path is on every `classic.*` event as
   `transcript_path`) with `$.fs.read`.
-- *CLI constraints.*
-  1. Hover needs the pointer, and the terminal reports the mouse only in the
-     fullscreen layout. On the main screen nothing would ever show.
-  2. On the main screen an absolute Box is clipped by its own site, so it
-     cannot paint on the line above anyway. In fullscreen it is clipped by the
-     viewport, so the line above is fine.
-  3. The line above must be blank, or the stamp covers part of the previous
-     row. A reply has a blank top margin; whether a prompt row has one too
-     needs a look.
-- *Main-screen fallback.* An always-visible dim stamp: `next` with the text
-  rewritten to start with the time, or the time drawn beside the row. That
-  is a different feature (always on), so it is a choice, not a default.
+- *Proven in practice.* `id-notes` uses the same mechanism (a hover group
+  revealing an absolute Box drawn `top={-3}` over the rows above its chips,
+  under an `AssistantMessage` hook that keeps `await next(e)`), and its hover
+  works in my terminal. So the pointer reaches the transcript in my setup.
+- *Placement.* On the main screen an absolute Box is clipped by its own site
+  (in fullscreen, by the viewport). `id-notes`' card stays inside its site,
+  over the reply's own rows. The stamp must too: draw it at `top: 0` over the
+  row's own blank top margin (kept by `next(e)`), not at `top: -1` above the
+  site, which could be cut off. A reply has that margin; whether a prompt row
+  has one needs a look. Without one, add a blank line of the mod's own above
+  the prompt, or put the stamp at the right end of the row's first line.
+- *Main-screen fallback, if hover ever fails.* An always-visible dim stamp:
+  `next` with the text rewritten to start with the time, or the time drawn
+  beside the row. A different feature (always on), so a choice, not a
+  default.
 - *To test.* That `requestId` equals the stored row's `uuid` for both sites,
   and that a reply split across tool calls opens each part with
   `isFirstOfReply` or only the first.
-- *Verdict.* Feasible as asked in the fullscreen layout. On the main screen
-  hover can't work, so it would need the always-on fallback.
+- *Verdict.* Feasible as asked: the hover works where `id-notes`' does.
+  The one design point is drawing the stamp inside the row's own site.
