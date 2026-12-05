@@ -14,8 +14,9 @@ each have a fullscreen-only option and a main-screen fallback.
 - **2.** Render the "related items" ids an output style appends to a reply, and show which are still open.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
 - **4.** Copy and "run in prompt" buttons on commands I'm asked to paste into my terminal.
+- **5.** A timestamp above each prompt and reply, shown on hover.
 
-Next item number: 5.
+Next item number: 6.
 
 ---
 
@@ -156,3 +157,49 @@ small buttons by the code block:
 - *Verdict.* Feasible. Clickable in-block buttons need the fullscreen
   layout; the band or slash command work everywhere. The `!` bash-mode fill
   is the one thing to check.
+
+## 5. A timestamp above each prompt and reply, shown on hover
+
+**What.** Hovering a prompt or a reply shows when it was sent: small grey
+text on the line directly above it, at the left. Nothing shows otherwise.
+
+**Research (2026-12-05, Claude Code 2.1.336 mod API).**
+- *Hooks.* `UserMessage` (every user-role row: my prompts, task
+  notifications, other agents' messages, told apart by `origin.kind`) and
+  `AssistantMessage` (each block of a reply; `isFirstOfReply` marks the block
+  that opens one, so the time goes there only). Both are `ui.render` sites.
+- *Keeping the row as Claude Code draws it.* The hook answers
+  `<Box key={id}>{hidden stamp}{await next(e)}</Box>`, so the prompt or reply
+  is still drawn by Claude Code, with its markdown, margin and colour.
+- *Hover.* No hook runs on hover; the surface does it. A keyed Box is a hover
+  scope, and a child Box drawn `position: "absolute"`, `top: -1`,
+  `display: "none"`, `hover: { display: "flex" }` appears over the row above
+  while the pointer is on the row, moving nothing. This is the documented
+  "card over the rows above a hovered glyph" pattern.
+- *Look.* `<Text dimColor>` is the theme's grey. The terminal has one text
+  size, so "small" can only mean short: `14:02`, with the date added only
+  when it is not today.
+- *Where the time comes from.* The render props carry no time. `requestId`
+  is the message id, so the mod records the time as each row is stored, in a
+  `session.append` hook (doors `prompt` and `response`) keyed by the row's
+  `uuid`, kept in `$.store` so it outlives a reload. Rows loaded by
+  `--resume` don't pass `session.append`; for those, read the `timestamp`
+  field of the transcript file (its path is on every `classic.*` event as
+  `transcript_path`) with `$.fs.read`.
+- *CLI constraints.*
+  1. Hover needs the pointer, and the terminal reports the mouse only in the
+     fullscreen layout. On the main screen nothing would ever show.
+  2. On the main screen an absolute Box is clipped by its own site, so it
+     cannot paint on the line above anyway. In fullscreen it is clipped by the
+     viewport, so the line above is fine.
+  3. The line above must be blank, or the stamp covers part of the previous
+     row. A reply has a blank top margin; whether a prompt row has one too
+     needs a look.
+- *Main-screen fallback.* An always-visible dim stamp: `next` with the text
+  rewritten to start with the time, or the time drawn beside the row. That
+  is a different feature (always on), so it is a choice, not a default.
+- *To test.* That `requestId` equals the stored row's `uuid` for both sites,
+  and that a reply split across tool calls opens each part with
+  `isFirstOfReply` or only the first.
+- *Verdict.* Feasible as asked in the fullscreen layout. On the main screen
+  hover can't work, so it would need the always-on fallback.
