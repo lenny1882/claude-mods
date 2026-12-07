@@ -14,6 +14,7 @@ shipped without touching the rest.
 | --- | --- |
 | [`id-notes`](packages/id-notes/) | Marks every reference id in a reply in bold, with a row of chips under the reply (orange for ids it left unexplained, dim for ones it explained) whose hover cards say what each one is |
 | [`hover-time`](packages/hover-time/) | Shows when each row of the transcript was written (prompts, replies, tool calls with how long they ran, command output), as a dim time on the line above it while the pointer is over it |
+| [`related-items`](packages/related-items/) | Draws the items a reply held back as one bordered list with each item's state, counts the open ones above the prompt, and carries the Stay in step output styles that write them |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
 ## Install a package

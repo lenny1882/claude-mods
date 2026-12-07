@@ -13,7 +13,6 @@ each have a fullscreen-only option and a main-screen fallback. A clue:
 the API says clicks are reported only in fullscreen, so I may well be in it.
 
 - **1.** Show the subscription account's domain at the top left of the prompt bar.
-- **2.** Render the "related items" ids an output style appends to a reply, and show which are still open.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
 - **4.** Copy and "run in prompt" buttons on commands I'm asked to paste into my terminal.
 
@@ -50,38 +49,6 @@ session is billing to.
 - *Verdict.* Feasible. Exact top-left placement needs option 1, so only in
   the fullscreen layout, and a test of how it looks; on the main screen,
   options 2–3 are the fallback.
-
-## 2. Render the "related items" ids an output style appends, and show which are still open
-
-**What.** An output style of mine shortens replies and appends related items
-as referenceable ids after the reply. A mod that draws that list as a panel
-(not raw text) and keeps a running list across the session of ids not yet
-addressed.
-
-**Research (2026-12-04, Claude Code 2.1.336 mod API).**
-- *Seeing the style.* `prompt.compose` hands a hook `outputStyle.name`, so
-  the mod can switch itself on only under that style.
-- *Reading the list.* An `AssistantMessage` `ui.render` hook gets each reply
-  block's markdown `text`; the mod parses the trailing related-items block
-  there. `session.append` (door `response`) sees the same text as it is stored,
-  which is the better place to record ids, since it fires once per row.
-- *Rendering.* The same `AssistantMessage` hook can draw the reply with
-  `await next(e)` (keeping Claude Code's own markdown) and replace the raw
-  related-items text with chips or rows. To keep the reply's drawing intact,
-  rewrite `text` to drop the block and draw the items under it, rather than
-  redrawing the reply word by word.
-- *Open items.* `$.state` atoms keep the list for the session (`$.store`
-  across sessions); an `AbovePrompt` band shows the unaddressed ones, or a
-  pane (`$.ui.open`: docked beside the transcript in fullscreen from 110
-  columns, else inline above the prompt); a slash command lists or ticks them
-  off.
-- *"Addressed".* A `prompt.submit` hook sees every prompt I send, so an id I
-  type closes it; later replies that mention the id can close it too. Manual
-  tick-off via a Button in the band or pane: in the terminal a Button is
-  pressed by a click (fullscreen layout only) or by its hotkey once the band
-  has focus (ctrl+x tab), so it works on the main screen too. Which rules to use is a decision.
-- *Verdict.* Feasible; the work is the parser for the
-  style's format and choosing the "addressed" rules.
 
 ## 3. Keep the notifications shown while Claude Code starts
 

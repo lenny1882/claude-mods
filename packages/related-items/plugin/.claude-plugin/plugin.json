@@ -1,0 +1,6 @@
+{
+  "name": "related-items",
+  "version": "0.0.0",
+  "description": "Draws the items a reply held back as a bordered list, keeps the ones still open, and counts them above the prompt; carries the Stay in step output styles that write them",
+  "types": "./types/index.d.ts"
+}
