@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { apply, fromTranscript, likeness, openItems, openList, parse, strip } from '../hooks/register'
+import { apply, fromTranscript, likeness, openItems, openList, parse, parseArgs, strip } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 const textOf = (n: unknown): string =>
@@ -176,6 +176,7 @@ test('on the main screen the band says how many items are open, and is not drawn
 
 test('after a turn the reply\'s items are kept, and each prompt carries the open list', async ($, on) => {
   on('turn.complete', (_, e) => ({ text: (e as { answer: string }).answer, reason: 'answer' }) as never)
+  on('session.info', () => ({ value: { transcriptPath: '' } as never }))
   on('classic.UserPromptSubmit', () => ({}) as never)
   await $.turn.complete({ answer: REPLY, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
   let r: { additionalContext?: string[] } = {}
@@ -248,4 +249,53 @@ test("another command's output is left to the engine", async ($, on) => {
   } as never)
   expect(textOf(await ui.drawn())).toBe('Total cost: 0')
   await ui.unmount()
+})
+
+test('/items done and drop read their numbers, with or without the F', () => {
+  expect(parseArgs('done F21 f22 23')).toEqual({ action: 'picked', ns: [21, 22, 23] })
+  expect(parseArgs('DROP F26')).toEqual({ action: 'dropped', ns: [26] })
+  expect(parseArgs('')).toBeNull()
+  expect(parseArgs('list')).toBeNull()
+})
+
+test('/items done closes items by hand, and says which numbers it does not know', async ($, on) => {
+  on('command.run', () => ({ text: '' }) as never)
+  on('turn.complete', (_, e) => ({ text: (e as { answer: string }).answer, reason: 'answer' }) as never)
+  on('session.info', () => ({ value: { transcriptPath: '' } as never }))
+  await $.turn.complete({ answer: REPLY, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  let r = (await $.command.run({ command: 'items', args: 'done F21 F99' } as never)) as { text: string }
+  for (let k = 0; k < 50 && r.text.startsWith('No item F21'); k++) {
+    await new Promise(res => setTimeout(res, 5))
+    r = (await $.command.run({ command: 'items', args: 'done F21 F99' } as never)) as { text: string }
+  }
+  expect(r.text).toBe('Done: F21. No item F99.')
+  const drop = (await $.command.run({ command: 'items', args: 'drop F22' } as never)) as { text: string }
+  expect(drop.text).toBe('Dropped: F22.')
+  const list = (await $.command.run({ command: 'items', args: '' } as never)) as { text: string }
+  expect(list.text).toBe('  F460. A later one, once the count has climbed.')
+})
+
+test('a mod loaded mid-session rebuilds the items from the transcript on the first prompt', async ($, on) => {
+  const row = (text: string) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+  on('session.info', () => ({ value: { transcriptPath: '/t/session.jsonl' } as never }))
+  on('fs.read', () => ({ value: [row(REPLY), row('⎸ Picked: F21')].join('\n') as never }))
+  on('classic.UserPromptSubmit', () => ({}) as never)
+  // No session.start: the mod was loaded after it.
+  const r = (await $.classic.UserPromptSubmit({ prompt: 'next?' } as never)) as { additionalContext?: string[] }
+  expect(r.additionalContext?.[0]).toContain('F22. A version that pins the card to the left edge.')
+  expect(r.additionalContext?.[0]).not.toContain('F21.')
+})
+
+test('a failed rebuild does not stop a reply\'s items being kept', async ($, on) => {
+  on('turn.complete', (_, e) => ({ text: (e as { answer: string }).answer, reason: 'answer' }) as never)
+  on('classic.UserPromptSubmit', () => ({}) as never)
+  // Nothing answers session.info: the rebuild fails.
+  await $.turn.complete({ answer: REPLY, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  let r: { additionalContext?: string[] } = {}
+  for (let k = 0; k < 50; k++) {
+    r = (await $.classic.UserPromptSubmit({ prompt: 'next?' } as never)) as never
+    if (r.additionalContext?.length) break
+    await new Promise(res => setTimeout(res, 5))
+  }
+  expect(r.additionalContext?.[0]).toContain('F21. The push command for main')
 })

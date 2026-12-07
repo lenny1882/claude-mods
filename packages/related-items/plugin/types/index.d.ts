@@ -7,6 +7,10 @@ export type Items = Record<string, Item>
 
 declare module 'claude-code' {
   interface PluginState {
-    'related-items': { items: Items }
+    'related-items': {
+      items: Items
+      // Whether the items were rebuilt from the transcript for this session.
+      rebuilt: boolean
+    }
   }
 }

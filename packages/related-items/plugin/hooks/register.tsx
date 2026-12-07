@@ -15,11 +15,12 @@
 // The lines are removed where the reply is drawn, not where it is stored: the
 // model has to keep seeing the numbers it used, or it reuses them.
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { Item, Items } from '../types'
 
 const items = atom({ plugin: 'related-items', key: 'items' } as const, {} as Items)
+const rebuilt = atom({ plugin: 'related-items', key: 'rebuilt' } as const, false)
 
 const VIOLET = '#af87ff'
 // The list's border, one per row: ▕ fills the right eighth of the first gutter
@@ -140,6 +141,17 @@ export function fromTranscript(jsonl: string): Items {
   return all
 }
 
+/**
+ * What `/items done F21 F22` or `/items drop F21` asks: the numbers, and
+ * whether they are picked or dropped. Null for anything else.
+ */
+export function parseArgs(args: string): { action: 'picked' | 'dropped'; ns: number[] } | null {
+  const m = /^\s*(done|drop)\b(.*)$/i.exec(args)
+  if (!m) return null
+  const ns = [...(m[2] as string).matchAll(/F?(\d+)/gi)].map(x => Number(x[1]))
+  return { action: (m[1] as string).toLowerCase() === 'done' ? 'picked' : 'dropped', ns }
+}
+
 /** What the model is told with each prompt. */
 export function openList(all: Items): string {
   const open = openItems(all)
@@ -150,26 +162,46 @@ export function openList(all: Items): string {
         open.map(it => `F${it.n}. ${it.text}`).join('\n')
 }
 
+/**
+ * Rebuilds the items from the replies so far, once a session, when none are
+ * kept: a resumed session, or the mod installed or loaded mid-session. A mod
+ * loaded mid-session never hears session.start, so this also runs on the first
+ * prompt, command or finished turn. A reload keeps the state, so it does not
+ * run again.
+ */
+async function ensure($: EngineInterface): Promise<void> {
+  if (await read($, rebuilt)) return
+  await update($, rebuilt, () => true)
+  if (Object.keys(await read($, items)).length > 0) return
+  // A failed rebuild must not stop the hook that asked for it: the items of
+  // this reply and the prompts after it still count.
+  try {
+    const { transcriptPath } = await $.session.info()
+    const jsonl = transcriptPath === '' ? '' : await $.fs.read(transcriptPath).catch(() => '')
+    if (typeof jsonl === 'string' && jsonl !== '') {
+      const all = fromTranscript(jsonl)
+      if (Object.keys(all).length > 0) await update($, items, a => (Object.keys(a).length > 0 ? a : all))
+    }
+  } catch {
+    // The items start from this reply on.
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    await $.command.register({ name: 'items', description: 'List the related items still open in this session' })
-    // A resumed session, or this mod loaded mid-session: rebuild from the
-    // replies so far. A reload keeps the state, so this runs only when empty.
-    if (Object.keys(await read($, items)).length === 0) {
-      const { transcriptPath } = await $.session.info()
-      const jsonl = transcriptPath === '' ? '' : await $.fs.read(transcriptPath).catch(() => '')
-      if (typeof jsonl === 'string' && jsonl !== '') {
-        const rebuilt = fromTranscript(jsonl)
-        if (Object.keys(rebuilt).length > 0) await update($, items, () => rebuilt)
-      }
-    }
+    await $.command.register({
+      name: 'items',
+      description: 'List the open related items; "done F21 F22" or "drop F21" closes them',
+    })
+    await ensure($)
     return result
   })
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     if (e.agentId === undefined && e.reason === 'answer') {
+      await ensure($)
       const p = parse(e.answer)
       if (p.items.length + p.picked.length + p.dropped.length > 0) await update($, items, all => apply(all, p))
     }
@@ -178,6 +210,7 @@ export const register: Register = on => {
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const result = await next(e)
+    await ensure($)
     const text = openList(await read($, items))
     return text === '' ? result : { ...result, additionalContext: [...(result.additionalContext ?? []), text] }
   }).catch(($, e, next) =>
@@ -187,7 +220,28 @@ export const register: Register = on => {
 
   // The stored reply: the open items, past the gutter, labels right-aligned as
   // the styles write them. The terminal draws it with the hook below instead.
-  on('command.run', { command: 'items' }, async $ => {
+  on('command.run', { command: 'items' }, async ($, e) => {
+    await ensure($)
+    // `done F21 F22` marks items picked, `drop F21` dropped: for items a reply
+    // never closed, such as those from before the styles wrote Picked lines.
+    const ask = parseArgs(e.args)
+    if (ask !== null) {
+      const all = await read($, items)
+      const known = ask.ns.filter(n => all[String(n)] !== undefined)
+      const unknown = ask.ns.filter(n => all[String(n)] === undefined)
+      if (known.length > 0) {
+        await update($, items, a =>
+          apply(a, {
+            items: [],
+            picked: ask.action === 'picked' ? known : [],
+            dropped: ask.action === 'dropped' ? known.map(n => ({ n, why: 'closed by hand' })) : [],
+          }),
+        )
+      }
+      const done = known.length === 0 ? '' : `${ask.action === 'picked' ? 'Done' : 'Dropped'}: ${known.map(n => `F${n}`).join(' ')}.`
+      const none = unknown.length === 0 ? '' : ` No item ${unknown.map(n => `F${n}`).join(' ')}.`
+      return { text: (done + none).trim() || 'Name the items to close, as in "done F21 F22".' }
+    }
     const open = openItems(await read($, items))
     return {
       text:
@@ -200,10 +254,16 @@ export const register: Register = on => {
   // /items drawn like a reply's list: the open items with the same border and
   // labels, and nothing else.
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
-    if (e.props.command !== 'items' || e.props.isErrored) return next(e)
+    if (e.props.command !== 'items' || e.props.isErrored || parseArgs(e.props.args) !== null) return next(e)
     const open = openItems(await read($, items))
     const { Box, Text } = $.ui.resolve(e)
-    if (open.length === 0) return <Text dimColor>No related items are open.</Text>
+    if (open.length === 0) {
+      return (
+        <Box paddingLeft={2}>
+          <Text dimColor>No related items are open.</Text>
+        </Box>
+      )
+    }
     return (
       <Box flexDirection="row">
         <Box flexDirection="column">

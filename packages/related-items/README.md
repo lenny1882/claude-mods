@@ -29,6 +29,9 @@ that are each versioned, released and installed on their own.
   where the labels' `F` sits.
 - **`/items`** lists the open items in full, drawn like a reply's list, with the
   same border and labels and nothing else.
+- **`/items done F21 F22`** marks items picked and **`/items drop F21`** marks
+  them dropped, for items no reply closed: a session from before the styles
+  wrote `Picked` lines, say. The `F` is optional.
 - **The output styles** `related-items:Stay in step` and
   `related-items:Stay in step (concise)` ship with the mod; pick one with
   `/output-style`. They write the items, plus a `⎸ Picked: F21 F24` line for
@@ -100,9 +103,12 @@ One hooks module, `plugin/hooks/register.tsx`, and the two styles in
   items, picked and dropped lines to the session's items in `$.state`
   (`apply`). A new item whose words mostly match an open one (`likeness`,
   shared words over all words, at least 0.6) is folded into it.
-- **`session.start`** registers `/items` and, when the state is empty (a
-  resumed session, or the mod loaded mid-session), rebuilds it from the
-  replies in the transcript file (`fromTranscript`).
+- **`session.start`** registers `/items`. When no items are kept (a resumed
+  session, or the mod installed or loaded mid-session) the items are rebuilt
+  from the replies in the transcript file (`fromTranscript`), once a session.
+  A mod loaded mid-session never hears `session.start`, so the same check runs
+  on the first prompt, command or finished turn; a failed rebuild only means
+  the items start from the next reply.
 - **`classic.UserPromptSubmit`** adds the open list to each prompt as
   `additionalContext`. Not a `prompt.compose` section: a changed section is
   not sent while a thread's recorded prompt stands, so it would go stale. A
