@@ -1,0 +1,6 @@
+{
+  "name": "hover-time",
+  "version": "0.0.0",
+  "description": "Shows when each prompt and reply was sent, as a dim time on the line above it while the pointer is over it",
+  "types": "./types/index.d.ts"
+}
