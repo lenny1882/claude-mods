@@ -14,9 +14,11 @@ that are each versioned, released and installed on their own.
 ## What you actually see
 
 A moment after a reply finishes, each unexplained id in it turns bold, and a
-row of orange chips appears under the reply, one per id. Hovering a chip shows
-a card with the id and one line saying what it is. The reply keeps its own
-markdown, margin and text colour.
+row of orange chips appears under the reply, one per id. Chips that do not fit
+the terminal's width go onto further lines. Hovering a chip shows a card with
+the id and one line saying what it is, just above that chip's line and starting
+at the left margin. A card is never wider than the terminal; a long line wraps
+inside it. The reply keeps its own markdown, margin and text colour.
 
 Ids the reply explains are left alone: an id followed by its description
 ("F17: the generated-files hook"), one in parentheses after it ("the hook
@@ -90,7 +92,9 @@ Two hooks in `plugin/hooks/register.tsx`:
   block being drawn. `embolden` rewrites each marked id outside code to
   `**id**` and Claude Code draws the block from that text. Under it the hook
   adds one orange chip per marked id, each with a hover group that reveals its
-  card.
+  card. `chipLines` splits the chips into lines that fit `e.viewport.columns`,
+  and `cardSize` gives each card a width no wider than that and the height its
+  wrapped text needs, so the card sits on the rows just above its chip's line.
 
 An id explained in the reply before this one passes, so a reply can go on
 using an id the one before it explained. One explained only in an earlier reply
