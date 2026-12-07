@@ -15,47 +15,11 @@ floats there can reach the left side of the prompt area. The `Placeholder`
 site, beside the prompt's mark, is drawn only in a new session before the
 first prompt, so it cannot carry a message mid-session.
 
-- **1.** Show the subscription account's domain at the top left of the prompt bar.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
 
 Next item number: 6.
 
 ---
-
-## 1. Show the subscription account's domain at the top left of the prompt bar
-
-**What.** The domain of the signed-in subscription account (the part after `@`)
-drawn at the top left of the prompt bar's border, mirroring the session name
-at the top right.
-
-**Why.** Makes it obvious at a glance which account (personal or work) a
-session is billing to.
-
-**Research (2026-12-04, Claude Code 2.1.336 mod API).**
-- *Reading the domain.* `$.session.identity()` returns `email` only where
-  managed settings pin the organization (`forceLoginOrgUUID`), and the
-  built-in privacy mod withholds `contextEmail` from user mods. Two routes
-  that do work: a `prompt.context` hook sees the `userEmail` block the engine
-  sends the model, and `$.fs.read` of the login record in `~/.claude.json`.
-  `identity().kind` (`claude.ai`, `console`, `api-key`, ...) and
-  `organizationType` (`claude_team`, ...) are free extras for the label.
-- *Drawing it.* There is no hook for the top-left of the prompt's border; the
-  session name's slot is not a hookable site. Candidates, best first:
-  1. `BesidePrompt` cell with a `position: "absolute"` Box anchored above the
-     prompt: it may paint over the prompt's rules, so it can sit on the top
-     border. Terminal fullscreen layout only (`/config` → fullscreen).
-  2. `SessionMode`: the dim labels at the right of the prompt footer
-     Easy, but bottom right, not top left.
-  3. `PromptHint` `tail` (terminal), `StatusLine` (terminal) or
-     `$.ui.status(text)`.
-- *Verdict.* Feasible. Exact top-left placement needs option 1, so only in
-  the fullscreen layout, and a test of how it looks; on the main screen,
-  options 2–3 are the fallback.
-- *Since then (2026-12-07).* Fullscreen is confirmed, but the float from
-  option 1 cannot reach the top left: it reaches only `floatColumns` in from
-  the right. The domain can go at the top right of the prompt bar (a float on
-  the row against it, flush right, as `related-items` draws its count; the
-  two would share that row) or in the footer (options 2–3).
 
 ## 3. Keep the notifications shown while Claude Code starts
 
