@@ -121,3 +121,66 @@ test('many chips wrap onto lines that fit, each card above its own line and insi
   expect(seen).toEqual(MANY)
   await ui.unmount()
 })
+
+test('a bare id has an orange chip, an explained one a dim chip', async ($, on) => {
+  on('state.get', () => ({
+    value: {
+      value: [{ answer: REPLY, notes: Object.fromEntries(IDS.map(id => [id, `what ${id} is`])), explained: ['K9'] }],
+      version: 1,
+    },
+  }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>{'text' in e.props ? String(e.props.text) : ''}</Text>
+  })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...MESSAGE, surface })
+    const k9 = (await ui.findAll({ type: 'Text', text: 'K9' })).filter(t => t.text === 'K9')
+    const f6 = (await ui.findAll({ type: 'Text', text: 'F6' })).filter(t => t.text === 'F6')
+    expect(k9.length).toBeGreaterThan(0)
+    for (const t of k9) expect([t.props.dimColor, t.props.color]).toEqual([true, undefined])
+    expect(f6.length).toBeGreaterThan(0)
+    for (const t of f6) expect([t.props.bold, t.props.color]).toEqual([true, '#ff8700'])
+    await ui.unmount()
+  }
+})
+
+test('after a turn, every id is marked; the model is asked only for ids the reply gave no note', async ($, on) => {
+  const answer = 'F6 is still open. C3.7 (the skip for committed text) is built.'
+  const prompts: string[] = []
+  on('session.info', () => ({ value: { transcriptPath: '' } as never }))
+  on('model.fork', (_, e) => {
+    prompts.push(String((e as { prompt?: unknown }).prompt))
+    return { value: { isAnswered: true, text: 'F6: the held-back fix', usage: {} } as never }
+  })
+  on('turn.complete', (_, e) => ({ text: e.answer, reason: 'answer' }) as never)
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>{'text' in e.props ? String(e.props.text) : ''}</Text>
+  })
+
+  await $.turn.complete({ answer, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+
+  // The marking runs after the turn, unawaited, so the reply is never held
+  // back: wait for its note to be drawn.
+  const drawnNote = async () => {
+    const ui = await $.ui.mount({ ...MESSAGE, props: { text: answer, isFirstOfReply: true }, surface: 'terminal' })
+    const found = await ui.find({ type: 'Text', text: ': the held-back fix' })
+    await ui.unmount()
+    return found !== undefined
+  }
+  for (let k = 0; k < 200 && !(await drawnNote()); k++) await new Promise(r => setTimeout(r, 5))
+
+  expect(prompts).toHaveLength(1)
+  expect(prompts[0]).toContain('references: F6.')
+  expect(prompts[0]).not.toContain('references: C3.7')
+
+  const ui = await $.ui.mount({ ...MESSAGE, props: { text: answer, isFirstOfReply: true }, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /still open/ }))?.text).toContain('**F6** is still open. **C3.7** (the skip')
+  expect(await ui.find({ type: 'Text', text: ': the held-back fix' })).not.toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: ': the skip for committed text' })).not.toBeUndefined()
+  const chips = (id: string) => ui.findAll({ type: 'Text', text: id }).then(ts => ts.filter(t => t.text === id))
+  expect((await chips('C3.7')).map(t => t.props.dimColor)).toEqual([true, true])
+  expect((await chips('F6')).map(t => t.props.color)).toEqual(['#ff8700', '#ff8700'])
+  await ui.unmount()
+})

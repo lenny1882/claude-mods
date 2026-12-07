@@ -1,30 +1,35 @@
 # id-notes
 
-Marks every reference id a reply used without saying what it is, and shows
-what each one is when you hover over it.
+Marks every reference id a reply uses, and shows what each one is when you
+hover over it. Ids the reply left unexplained stand out from the ones it
+explained.
 
 A reply that says "F6 is still open" or "1b needs your answer" leaves you to
-scroll back for what F6 or 1b was, or to ask. id-notes finds those ids after
-the reply is written and adds the missing line to each, without changing the
-reply or holding it back.
+scroll back for what F6 or 1b was, or to ask. So does an id the reply
+explained three paragraphs up. id-notes finds every id after the reply is
+written and gives each a one-line note, without changing the reply or holding
+it back.
 
 Part of [claude-mods](https://github.com/lenny1882/claude-mods), which holds several packages
 that are each versioned, released and installed on their own.
 
 ## What you actually see
 
-A moment after a reply finishes, each unexplained id in it turns bold, and a
-row of orange chips appears under the reply, one per id. Chips that do not fit
+A moment after a reply finishes, each id in it turns bold, and a row of chips
+appears under the reply, one per id. An id the reply left unexplained has an
+orange chip; one it explained has a dim chip. Chips that do not fit
 the terminal's width go onto further lines. Hovering a chip shows a card with
 the id and one line saying what it is, just above that chip's line and starting
 at the left margin. A card is never wider than the terminal; a long line wraps
 inside it. The reply keeps its own markdown, margin and text colour.
 
-Ids the reply explains are left alone: an id followed by its description
-("F17: the generated-files hook"), one in parentheses after it ("the hook
-(F17)"), one in a table next to a cell of words, one in quotes or given as an
-example, and one you typed yourself. So are code, Jira keys (HBS-53) and
-letter-number words that are not ids (S3, A4, H2).
+An id counts as explained when it is followed by its description ("F17: the
+generated-files hook"), sits in parentheses after one ("the hook (F17)"), sits
+in a table next to a cell of words, is in quotes or given as an example, or
+was typed by you. Where the reply's words say what it is, the card shows
+those words; only ids with no such words are sent to a model for their note.
+Code, Jira keys (HBS-53) and letter-number words that are not ids (S3, A4, H2)
+are never marked.
 
 What counts as an id: an F-number (F6), an answer code (1b), a decision id
 (D-18), a requirement id (ASGN-06), a project's letter-number id (C3.7, K9), a
@@ -85,23 +90,25 @@ Two hooks in `plugin/hooks/register.tsx`:
 
 - **`turn.complete`** runs after the turn has ended. It reads the session
   transcript for what you typed and for the reply before this one, and passes
-  them with the reply to `bareIds` in `plugin/hooks/detect.ts`. When ids come
-  back, it asks `$.model.fork` at low effort for one line per id, and stores
-  the reply and its notes in `$.state`. Subagent turns are skipped.
+  them with the reply to `refIds` in `plugin/hooks/detect.ts`, which returns
+  every id, whether it was left bare, and its note where the reply (or the one
+  before) explains it. For the ids with no note it asks `$.model.fork` at low
+  effort for one line each, and stores the reply, its notes and its explained
+  ids in `$.state`. Subagent turns are skipped.
 - **`ui.render`** on `AssistantMessage` looks up the stored notes for the reply
   block being drawn. `embolden` rewrites each marked id outside code to
   `**id**` and Claude Code draws the block from that text. Under it the hook
-  adds one orange chip per marked id, each with a hover group that reveals its
-  card. `chipLines` splits the chips into lines that fit `e.viewport.columns`,
+  adds one chip per marked id, orange for a bare id and dim for an explained
+  one, each with a hover group that reveals its card. `chipLines` splits the chips into lines that fit `e.viewport.columns`,
   and `cardSize` gives each card a width no wider than that and the height its
   wrapped text needs, so the card sits on the rows just above its chip's line.
 
-An id explained in the reply before this one passes, so a reply can go on
-using an id the one before it explained. One explained only in an earlier reply
-does not pass.
+An id explained in the reply before this one counts as explained, with its
+note from that reply, so a reply can go on using an id the one before it
+explained. One explained only in an earlier reply counts as bare.
 
 `detect.ts` is a port of claude-guard-hooks' `check-bare-references.sh`, and
-flags the same ids.
+tells bare ids from explained ones the same way.
 
 The chip row relies on `ui.render` passing a rewritten `text` to Claude
 Code's own drawing of a reply block, and on its hover groups. A Claude Code

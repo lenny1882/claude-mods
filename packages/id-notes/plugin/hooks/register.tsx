@@ -1,20 +1,23 @@
-// A reply that names a reference id without saying what it is (an F-number, an
-// answer code like 1b, a decision id like D-18, "item 12") leaves the reader to
-// scroll back or ask. After the turn this mod asks a forked model for one line
-// per bare id. Claude Code then draws the reply with each such id in bold, and
-// under it a row of orange chips, one per id, each showing its line in a card
-// on hover.
+// A reply that names a reference id (an F-number, an answer code like 1b, a
+// decision id like D-18, "item 12") makes the reader scroll back or ask when
+// it is met away from its explanation. After the turn this mod finds every id
+// in the reply, takes a note for each from the reply's own explanation where
+// it has one, and asks a forked model for one line on the rest. Claude Code
+// then draws the reply with each id in bold, and under it a row of chips, one
+// per id, each showing its note in a card on hover. An id the reply left bare
+// has an orange chip; one it explained has a dim chip.
 //
-// detect.ts decides what counts as bare. It is a port of claude-guard-hooks'
-// check-bare-references.sh, which this mod replaces.
+// detect.ts finds the ids and tells bare from explained. It is a port of
+// claude-guard-hooks' check-bare-references.sh, which this mod replaces.
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Mark } from '../types'
-import { bareIds, previousReply, userTyped } from './detect'
+import { previousReply, refIds, userTyped } from './detect'
 
-// The reference ids each reply left unexplained, with one line saying what
-// each one is. Kept for the last 30 replies, so older replies stay marked.
+// The reference ids each reply used, with one line saying what each one is
+// and which of them the reply explained. Kept for the last 30 replies, so
+// older replies stay marked.
 const marks = atom({ plugin: 'id-notes', key: 'marks' } as const, [] as Mark[])
 
 const ORANGE = '#ff8700'
@@ -139,27 +142,33 @@ export const register: Register = on => {
     void (async () => {
       const { transcriptPath } = await $.session.info()
       const jsonl = transcriptPath === '' ? '' : await $.fs.read(transcriptPath).catch(() => '')
-      const ids = bareIds(e.answer, userTyped(jsonl), previousReply(jsonl))
-      if (ids.length === 0) return
+      const refs = refIds(e.answer, userTyped(jsonl), previousReply(jsonl))
+      if (refs.length === 0) return
 
-      const reply = await $.model.fork({
-        prompt:
-          `Your last reply used these references without saying what they are: ${ids.join(', ')}.\n` +
-          'For each one, write one line in the form "<id>: <what it is, in plain words, at most 15 words>". ' +
-          'Write nothing else: no preamble, no closing line, no tool calls.\n\n' +
-          `The reply:\n${e.answer}`,
-        effort: 'low',
-      })
-      if (!reply.isAnswered) return
       const notes: Record<string, string> = {}
-      for (const id of ids) {
-        const line = reply.text
-          .split('\n')
-          .map(l => l.replace(/^[\s*_`-]+/, '').replace(/[*_`]+:/, ':'))
-          .find(l => l.toLowerCase().startsWith(`${id.toLowerCase()}:`))
-        notes[id] = line ? line.slice(id.length + 1).trim() : 'no explanation came back'
+      for (const r of refs) if (r.note !== undefined) notes[r.id] = r.note
+      // Only ids the text gave no note for go to the forked model.
+      const ask = refs.filter(r => r.note === undefined).map(r => r.id)
+      if (ask.length > 0) {
+        const reply = await $.model.fork({
+          prompt:
+            `Your last reply used these references: ${ask.join(', ')}.\n` +
+            'For each one, write one line in the form "<id>: <what it is, in plain words, at most 15 words>". ' +
+            'Where the reply or the conversation already says what it is, use that. ' +
+            'Write nothing else: no preamble, no closing line, no tool calls.\n\n' +
+            `The reply:\n${e.answer}`,
+          effort: 'low',
+        })
+        const lines = reply.isAnswered
+          ? reply.text.split('\n').map(l => l.replace(/^[\s*_`-]+/, '').replace(/[*_`]+:/, ':'))
+          : []
+        for (const id of ask) {
+          const line = lines.find(l => l.toLowerCase().startsWith(`${id.toLowerCase()}:`))
+          notes[id] = line ? line.slice(id.length + 1).trim() : 'no explanation came back'
+        }
       }
-      await update($, marks, ms => [...ms.slice(-29), { answer: e.answer, notes }])
+      const explained = refs.filter(r => !r.bare).map(r => r.id)
+      await update($, marks, ms => [...ms.slice(-29), { answer: e.answer, notes, explained }])
     })().catch(() => undefined)
 
     return result
@@ -186,6 +195,9 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     const scope = (id: string) => `${hash(block)}.${id}`.slice(0, 64)
     const width = Math.max(MIN_WIDTH, (e.viewport?.columns ?? 80) - INDENT)
+    // Orange for an id the reply left bare, dim for one it explained.
+    const chipStyle = (id: string) =>
+      mark.explained?.includes(id) === true ? { dimColor: true } : { bold: true, color: ORANGE }
 
     // The chips are split into lines here, not by flex wrapping, so each card
     // can be placed above its own chip's line. Each card starts at the left
@@ -198,7 +210,7 @@ export const register: Register = on => {
             <Box flexDirection="row" columnGap={GAP}>
               {line.map(id => (
                 <Box flexShrink={0}>
-                  <Text bold color={ORANGE} hover={{ scope: scope(id), inverse: true }}>
+                  <Text {...chipStyle(id)} hover={{ scope: scope(id), inverse: true }}>
                     {id}
                   </Text>
                 </Box>
@@ -219,9 +231,7 @@ export const register: Register = on => {
                     paddingX={1}
                   >
                     <Text>
-                      <Text bold color={ORANGE}>
-                        {id}
-                      </Text>
+                      <Text {...chipStyle(id)}>{id}</Text>
                       {`: ${mark.notes[id]}`}
                     </Text>
                   </Box>

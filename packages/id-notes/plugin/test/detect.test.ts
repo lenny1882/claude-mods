@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { bareIds, previousReply, userTyped } from '../hooks/detect'
+import { bareIds, previousReply, refIds, userTyped } from '../hooks/detect'
 
 const u = (content: string) => JSON.stringify({ type: 'user', message: { role: 'user', content } })
 const a = (text: string) =>
@@ -11,6 +11,8 @@ const bash = (command: string) =>
     message: { role: 'assistant', content: [{ type: 'tool_use', name: 'Bash', input: { command } }] },
   })
 const ids = (reply: string, jsonl = '') => bareIds(reply, userTyped(jsonl), previousReply(jsonl))
+const refs = (reply: string, jsonl = '') => refIds(reply, userTyped(jsonl), previousReply(jsonl))
+const ref = (reply: string, id: string, jsonl = '') => refs(reply, jsonl).find(r => r.id === id)
 
 test('flags bare F-numbers, answer codes, decision and requirement ids', () => {
   for (const m of [
@@ -21,6 +23,9 @@ test('flags bare F-numbers, answer codes, decision and requirement ids', () => {
     'Done. F12 can go next.',
     'F6 is still open.',
     '| Id | Count |\n|---|---|\n| F17 | 3 |\n| D-18 | F18 |',
+    // An id at the end of a list line, with another list line after it.
+    '- Bullet with F83\n- Plain bullet',
+    '- Bullet with F83\n  - Nested bullet',
   ]) {
     expect([m, ids(m).length > 0]).toEqual([m, true])
   }
@@ -130,4 +135,83 @@ test('quoted ids, examples and a group sharing one explanation pass', () => {
     expect([m, ids(m)]).toEqual([m, []])
   }
   expect(ids('B3, B7 and C1.3 (the boundary tests) pass. D7 is open.')).toEqual(['D7'])
+})
+
+test('an explained id is marked, not bare, with its note taken from the explanation', () => {
+  for (const [m, id, note] of [
+    ['F12 (adding the nine memory files to their indexes) is done.', 'F12', 'adding the nine memory files to their indexes'],
+    ['**F17.** Generated-files hook: built and tested.', 'F17', 'Generated-files hook: built and tested'],
+    ['D-18 is the rule that a deleted location sends the user to user select; it still holds.', 'D-18', 'the rule that a deleted location sends the user to user select'],
+    ['The bare-reference hook (F18) is built.', 'F18', 'The bare-reference hook'],
+    ['Recorded 1b: keep the old rows and read both forms.', '1b', 'keep the old rows and read both forms'],
+    ['Built it.\n\n⎸ F11. Fix the EROFS false positive in redirect-blocked-write.sh.', 'F11', 'Fix the EROFS false positive in redirect-blocked-write.sh'],
+    ['| Id | What it is |\n|---|---|\n| F17 | the generated-files hook |\n| **D-18** | the deleted-location rule |', 'D-18', 'the deleted-location rule'],
+    ['| What it is | Id |\n|---|---|\n| the generated-files hook | F17 |', 'F17', 'the generated-files hook'],
+    ['C3.7 (the skip for committed text) is built.', 'C3.7', 'the skip for committed text'],
+    ['The skip for committed text (C3.7) is built.', 'C3.7', 'The skip for committed text'],
+    ['D-18, the rule that a deleted location sends the user to user select, still holds.', 'D-18', 'the rule that a deleted location sends the user to user select'],
+    ['D1–D9 (the definition-of-done checks) all pass.', 'D1', 'the definition-of-done checks'],
+    ['D1–D9 (the definition-of-done checks) all pass.', 'D9', 'the definition-of-done checks'],
+    ['Two ways:\n\n1. Add the skip.\n2. Change nothing.\n\nI recommend option 1.', 'option 1', 'Add the skip'],
+    ['B3, B7 (two test cases) still fail.', 'B7', 'two test cases'],
+    ['B3, B7 and B9: the boundary tests.', 'B9', 'the boundary tests'],
+    ['B3 and B7 are the two boundary tests.', 'B3', 'the two boundary tests'],
+    ['- Bullet with F83 - the dash form\n- Plain bullet', 'F83', 'the dash form'],
+  ] as const) {
+    expect([m, ref(m, id)]).toEqual([m, { id, bare: false, note }])
+  }
+})
+
+test('an id explained in the previous reply is marked, with that reply\'s note', () => {
+  const t = [
+    u('Next?'),
+    a('Item 36 asks where the record lives. D2 and C4.4 disagree on it.'),
+    u('<task-notification><summary>Reply used an unexplained id</summary></task-notification>'),
+    a('- **D2 (seen failing first):** each test is seen to fail against a planted fault.\n- **C4.4 (public-repo rules):** a public repo refuses narrative.'),
+    u('Depends how much you need to record.'),
+  ].join('\n')
+  expect(refs('D2 needs very little recorded. C4.4 stays as it is.', t)).toEqual([
+    { id: 'C4.4', bare: false, note: 'public-repo rules' },
+    { id: 'D2', bare: false, note: 'seen failing first' },
+  ])
+  const b = [
+    u('Next?'),
+    a('D2 and C4.4 disagree on it.'),
+    u('<task-notification><summary>Reply used an unexplained id</summary></task-notification>'),
+    bash("cat <<'EOF'\nD2: each test is seen to fail against a planted fault.\nEOF"),
+    u('Go on.'),
+  ].join('\n')
+  expect(ref('D2 is reworded.', 'D2', b)).toEqual({ id: 'D2', bare: false, note: 'each test is seen to fail against a planted fault' })
+})
+
+test('quoted, example and user-typed ids are marked as explained, with no note to take', () => {
+  for (const [m, id, jsonl] of [
+    ['In my last reply, "D-18" and "item 12" were made-up examples.', 'D-18', ''],
+    ['An F-number or D-18 you typed still gets flagged.', 'D-18', ''],
+    ['Requirement ids like ASGN-06 get a leading zero.', 'ASGN-06', ''],
+    ['F17 and D-18 are done.', 'F17', u('Do F17 and D-18 next.')],
+    ['Item 12 is done.', 'item 12', u('Do item 12 next.')],
+  ] as const) {
+    expect([m, ref(m, id, jsonl)]).toEqual([m, { id, bare: false }])
+  }
+})
+
+test('a bare id is marked as bare, with no note', () => {
+  expect(refs('F6 is still open, and D7 needs your answer.')).toEqual([
+    { id: 'D7', bare: true },
+    { id: 'F6', bare: true },
+  ])
+})
+
+test('what is not an id is never marked', () => {
+  for (const m of [
+    'HBS-53 and HBD20-1801 are both deployed to dev.',
+    'Run `git log F6..main` to see them.',
+    '```\nF6 in a fence\n```',
+    'Commit 4b71a03b and session 1cf3ff3c, both on a 3d model.',
+    'Store it in S3, print it on A4 and build on the M2 Mac with H2 headings.',
+    'K8s runs the E2E suite.',
+  ]) {
+    expect([m, refs(m)]).toEqual([m, []])
+  }
 })

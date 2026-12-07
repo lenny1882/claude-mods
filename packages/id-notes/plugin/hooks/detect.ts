@@ -1,21 +1,23 @@
-// Finds the reference ids a reply uses without saying what they are: an
-// F-number from a held-back list (F6), an answer code (1b, 2a), a GSD decision
-// id (D-18), a requirement id (ASGN-06), a project's own letter-number ids
-// (C3.7, E3, K9), section references (§8.2a), both ends of a range (D1–D9),
-// and labels coined in the session: a label noun and a number ("item 12").
+// Finds the reference ids a reply uses: an F-number from a held-back list
+// (F6), an answer code (1b, 2a), a GSD decision id (D-18), a requirement id
+// (ASGN-06), a project's own letter-number ids (C3.7, E3, K9), section
+// references (§8.2a), both ends of a range (D1–D9), and labels coined in the
+// session: a label noun and a number ("item 12"). Every one is marked; each is
+// also told as bare or explained, and an explanation found in the text becomes
+// its note.
 //
 // What counts as explained. The id is followed by its description ("F17.",
 // "F17:", "F17 —", "F17 (…", "D-18 is the …", a list line that starts with it),
 // or it sits in parentheses after one ("the generated-files hook (F17)"), or it
 // fills a table cell next to a cell of words. Once explained anywhere in the
-// reply it may be used bare elsewhere in it. An id explained in the reply before
-// this one passes too; one explained only in an earlier reply does not. So does
-// an id in quotes or named as an example ("an F-number or D-18"), every id in a
-// group one explanation follows ("B3, B7 (the boundary tests)"), and an id or
-// label the user typed in the session. A label also passes when it numbers a
-// list in the same reply. Code blocks and inline code are ignored.
+// reply it counts as explained everywhere in it. An id explained in the reply
+// before this one counts too; one explained only in an earlier reply does not.
+// So does an id in quotes or named as an example ("an F-number or D-18"), every
+// id in a group one explanation follows ("B3, B7 (the boundary tests)"), and an
+// id or label the user typed in the session. A label also counts when it
+// numbers a list in the same reply. Code blocks and inline code are ignored.
 //
-// Jira keys (HBS-53) are not checked; requirement ids are told apart by the
+// Jira keys (HBS-53) are not ids here; requirement ids are told apart by the
 // leading zero GSD gives them. Letter-number words that are not ids (S3, A4,
 // H2, M2 …) are left alone.
 
@@ -50,7 +52,7 @@ function explained(text: string, q: string): boolean {
   const tests = [
     new RegExp(String.raw`^[^\w\n]*(?:\*\*)?${q}(?:\*\*)?[.:)]`, 'm'),
     new RegExp(
-      String.raw`${q}(?:\*\*)?\s*(?:[:(]|${DASH}\s|\s-\s|\s(?:is|was) (?:the|a|an)\s|\smeans\s)`,
+      String.raw`${q}(?:\*\*)?[ \t]*(?:[:(]|${DASH}\s|[ \t]-\s|\s(?:is|was) (?:the|a|an)\s|\smeans\s)`,
     ),
     new RegExp(String.raw`${q}(?:\*\*)?,\s+(?:the|a|an)\s`),
     new RegExp(String.raw`\w+\W+\w+\W+\w+[^.\n]*\(${q}\)`),
@@ -63,33 +65,77 @@ function explained(text: string, q: string): boolean {
   return tests.some(t => t.test(text))
 }
 
+// Longest note taken from the text, in words.
+const NOTE_WORDS = 15
+
+// A description as found in the text, cut to its first sentence or clause
+// and to NOTE_WORDS words, without markdown emphasis.
+function clean(s: string | undefined): string | undefined {
+  if (s === undefined) return undefined
+  let t = s.replace(/\*\*/g, '').replace(/^[\s*_:—–-]+/, '')
+  const end = t.search(/(?<=[^\s.])\.(?=\s|$)|;\s/)
+  if (end >= 0) t = t.slice(0, end)
+  t = t.replace(/[\s*_:,.;]+$/, '').trim()
+  const words = t.split(/\s+/)
+  if (words.length > NOTE_WORDS) t = words.slice(0, NOTE_WORDS).join(' ')
+  return t === '' ? undefined : t
+}
+
+// What the text says an id is, where it says so in one of the forms
+// explained() accepts that carry words: a list line, a description after the
+// id, a description before it in parentheses, or the next table cell.
+function describe(text: string, q: string): string | undefined {
+  const forms = [
+    String.raw`^[^\w\n]*(?:\*\*)?${q}(?:\*\*)?[.:)](?:\*\*)?[ \t]*([^\n]+)`,
+    String.raw`${q}(?:\*\*)?[ \t]*\(([^)\n]+)\)`,
+    String.raw`${q}(?:\*\*)?(?:[ \t]*:|[ \t]*${DASH}|[ \t]+-)(?:\*\*)?[ \t]+([^\n]+)`,
+    String.raw`${q}(?:\*\*)?\s(?:is|was)\s((?:the|a|an)\s[^\n]+)`,
+    String.raw`${q}(?:\*\*)?\smeans\s([^\n]+)`,
+    String.raw`${q}(?:\*\*)?,\s+((?:the|a|an)\s[^,;.\n]+)`,
+    String.raw`([^.!?\n()]*\w+\W+\w+\W+\w+[^.!?\n()]*?)\s*\(${q}\)`,
+    String.raw`^[ \t]*\|(?:[^|\n]*\|)*?[ \t]*(?:\*\*)?${q}(?:\*\*)?[ \t]*\|([^|\n]*[a-z]{3}[^|\n]*)\|`,
+    String.raw`^[ \t]*\|(?:[^|\n]*\|)*?([^|\n]*[a-z]{3}[^|\n]*)\|[ \t]*(?:\*\*)?${q}(?:\*\*)?[ \t]*\|`,
+  ]
+  for (const f of forms) {
+    const note = clean(new RegExp(f, 'm').exec(text)?.[1])
+    if (note !== undefined) return note
+  }
+  return undefined
+}
+
 // A group of ids with one explanation after it: "B3, B7 (the boundary tests)",
-// "B3 and B7: …", "B3 and B7 are the …". Every id in it is explained.
-function grouped(text: string): Set<string> {
-  const out = new Set<string>()
+// "B3 and B7: …", "B3 and B7 are the …". Every id in it is explained, and
+// takes that explanation as its note.
+function grouped(text: string): Map<string, string | undefined> {
+  const out = new Map<string, string | undefined>()
   const grp = new RegExp(
     String.raw`${BEFORE}${CORE}(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+)${CORE})+${AFTER}`,
     'g',
   )
   const after = new RegExp(
-    String.raw`^(?:\*\*)?(?:\s*[:(]|\s*${DASH}\s|\s-\s|\s(?:are|were) (?:the|a|an|both|two|three)\s)`,
+    String.raw`^(?:\*\*)?(?:[ \t]*\(([^)\n]*)\)?|[ \t]*:([^\n]*)|[ \t]*${DASH}\s([^\n]*)|[ \t]-\s([^\n]*)|\s(?:are|were) ((?:the|a|an|both|two|three)\s[^\n]*))`,
   )
   for (const m of text.matchAll(grp)) {
-    if (after.test(text.slice((m.index ?? 0) + m[0].length))) {
-      for (const id of m[0].match(new RegExp(CORE, 'g')) ?? []) out.add(id)
+    const a = after.exec(text.slice((m.index ?? 0) + m[0].length))
+    if (a) {
+      const note = clean(a.slice(1).find(g => g !== undefined))
+      for (const id of m[0].match(new RegExp(CORE, 'g')) ?? []) if (!out.has(id)) out.set(id, note)
     }
   }
   return out
 }
 
+/** One reference id in a reply: whether it was left bare, and its note when the text gives one. */
+export type Ref = { id: string; bare: boolean; note?: string }
+
 /**
- * The ids `reply` uses without saying what they are, sorted.
+ * Every reference id `reply` uses, sorted, each told as bare or explained.
  *
  * @param reply the reply's text
  * @param said what the user typed in the session
  * @param previous the reply before this one: its text and Bash commands
  */
-export function bareIds(reply: string, said = '', previous = ''): string[] {
+export function refIds(reply: string, said = '', previous = ''): Ref[] {
   const msg = stripCode(reply)
   const prev = stripCode(previous)
 
@@ -97,6 +143,7 @@ export function bareIds(reply: string, said = '', previous = ''): string[] {
   const ok = new Set<string>()
   const pat = new Map<string, string>()
   const range = new Map<string, string>()
+  const notes = new Map<string, string>()
 
   for (const m of msg.matchAll(new RegExp(`${BEFORE}(${CORE})${AFTER}`, 'g'))) {
     const id = m[1] as string
@@ -127,7 +174,15 @@ export function bareIds(reply: string, said = '', previous = ''): string[] {
     seen.add(k)
     pat.set(k, String.raw`${anyCase(w)}s?\s+${escape(n)}(?![\w.])`)
     // Numbering a list in this reply ("1. Add the skip") explains it.
-    if (new RegExp(String.raw`^[^\w\n]*(?:\*\*)?(?:${anyCase(w)}\s+)?${escape(n)}(?:\*\*)?[.):]`, 'm').test(msg)) ok.add(k)
+    const listed = new RegExp(
+      String.raw`^[^\w\n]*(?:\*\*)?(?:${anyCase(w)}\s+)?${escape(n)}(?:\*\*)?[.):](?:\*\*)?[ \t]*([^\n]*)`,
+      'm',
+    ).exec(msg)
+    if (listed) {
+      ok.add(k)
+      const note = clean(listed[1])
+      if (note !== undefined && !notes.has(k)) notes.set(k, note)
+    }
     // The user typed it, so it is theirs.
     if (new RegExp(String.raw`\b${anyCase(w)}s?\s+${escape(n)}\b`).test(said)) ok.add(k)
   }
@@ -144,7 +199,7 @@ export function bareIds(reply: string, said = '', previous = ''): string[] {
     }
   }
 
-  const groups = new Set([...grouped(msg), ...grouped(prev)])
+  const groups = new Map([...grouped(prev), ...grouped(msg)])
   for (const r of seen) {
     const q = pat.get(r) as string
     if (explained(msg, q) || groups.has(r)) ok.add(r)
@@ -152,10 +207,27 @@ export function bareIds(reply: string, said = '', previous = ''): string[] {
     if (explained(prev, q)) ok.add(r)
     // The user typed it.
     if (new RegExp(`${BEFORE}${q}${AFTER}`).test(said)) ok.add(r)
+    // Its note: this reply's own words first, then the reply before.
+    const note = notes.get(r) ?? describe(msg, q) ?? groups.get(r) ?? describe(prev, q)
+    if (note !== undefined) notes.set(r, note)
   }
-  for (const [r, other] of range) if (ok.has(other)) ok.add(r)
+  for (const [r, other] of range) {
+    if (ok.has(other)) ok.add(r)
+    const note = notes.get(other)
+    if (!notes.has(r) && note !== undefined) notes.set(r, note)
+  }
 
-  return [...seen].filter(r => !ok.has(r)).sort()
+  return [...seen].sort().map(id => {
+    const note = notes.get(id)
+    return note === undefined ? { id, bare: !ok.has(id) } : { id, bare: !ok.has(id), note }
+  })
+}
+
+/** The ids `reply` leaves bare: used without saying what they are, sorted. */
+export function bareIds(reply: string, said = '', previous = ''): string[] {
+  return refIds(reply, said, previous)
+    .filter(r => r.bare)
+    .map(r => r.id)
 }
 
 type Entry = {

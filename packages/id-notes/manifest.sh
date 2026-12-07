@@ -47,7 +47,8 @@ build() {
 }
 
 # Runs the mod's own tests against the installed copy: detect.test.ts feeds
-# detect.ts real replies and transcripts and checks which ids come back bare.
+# detect.ts real replies and transcripts and checks which ids come back, which
+# of them bare, and the notes taken from their explanations.
 # Run from a temp directory, because `claude plugin test` refuses a folder it
 # has not been told to trust when it holds files named like its subcommands.
 verify_probe() {
