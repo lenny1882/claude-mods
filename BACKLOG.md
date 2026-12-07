@@ -14,7 +14,6 @@ the API says clicks are reported only in fullscreen, so I may well be in it.
 
 - **1.** Show the subscription account's domain at the top left of the prompt bar.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
-- **4.** Copy and "run in prompt" buttons on commands I'm asked to paste into my terminal.
 
 Next item number: 6.
 
@@ -81,47 +80,3 @@ command or panel, so they aren't lost when they scroll or time out.
   every event above to `$.store` and see which one catches it.
 - *Verdict.* Partly feasible: transcript notices, hook context and plugin
   toasts yes; engine footer notifications unconfirmed.
-
-## 4. Copy and "run in prompt" buttons on commands I'm asked to paste into my terminal
-
-**What.** When a reply asks me to copy a command into my terminal, put two
-small buttons by the code block:
-
-1. Copy — puts the snippet on the clipboard.
-2. Run — puts the snippet into the prompt bar prefixed with `!` (bash mode),
-   ready to send.
-
-**Research (2026-12-04, Claude Code 2.1.336 mod API).**
-- *The block.* A `CodeBlock` `ui.render` hook gets each top-level fenced
-  block of a reply (`language`, `source`, `isClosed`), and a matcher on
-  `language` (`bash`, `sh`, `shell`, `zsh`, `console`) keeps it to shell
-  fences. The site is raised on the terminal surface only, which fits the
-  CLI-only scope.
-- *Copy.* `$.ui.copy({ text, surface: e.surface })`, the terminal through its
-  clipboard tool or OSC 52.
-- *Into the prompt.* `$.prompt.fill({ text: "!" + source })` puts the draft
-  in the prompt box (`replace`, `append` or `insert`). Whether a leading `!`
-  in a filled draft switches the box to bash mode, as typing it does, needs a
-  test.
-- *Pressing the buttons (CLI).* A Button drawn in a reply's code block is
-  pressed only by a mouse click, and the terminal reports clicks only in the
-  fullscreen layout; hotkeys reach Buttons in the band above the prompt or a
-  pane, not in the transcript. So on the main screen, in-block buttons can't
-  be pressed. Ways round it:
-  1. In-block buttons, fullscreen layout only.
-  2. An `AbovePrompt` band listing the last reply's shell snippets, each with
-     copy and run Buttons on hotkeys (ctrl+x tab, then `c1`/`r1`-style keys).
-     Works on the main screen.
-  3. A slash command, `/snip [n]` and `/snip copy [n]`, that fills the prompt
-     or copies. Works anywhere, no focus dance.
-  The in-block part can still show a number label (`[1]`) so the snippet is
-  easy to name in 2 or 3.
-- *Which blocks.* Every shell fence is simplest. Narrower: an
-  `AssistantMessage` hook reads the reply's text, so the mod can mark only
-  fences after "run this in your terminal"-type wording and the `CodeBlock`
-  hook adds buttons to those.
-- *Caveats.* Multi-line snippets in bash mode, and a cloud session's `!`
-  running in the container rather than my own terminal.
-- *Verdict.* Feasible. Clickable in-block buttons need the fullscreen
-  layout; the band or slash command work everywhere. The `!` bash-mode fill
-  is the one thing to check.

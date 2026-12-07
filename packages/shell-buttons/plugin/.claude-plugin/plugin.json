@@ -1,0 +1,5 @@
+{
+  "name": "shell-buttons",
+  "version": "0.0.0",
+  "description": "Copy and Run buttons under the shell commands a reply asks you to run: Copy for your own terminal, Run to put the command in the prompt as a ! command"
+}
