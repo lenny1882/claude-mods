@@ -15,6 +15,9 @@
 #   ./update.sh --stable         follow stable releases only from now on
 #   ./update.sh --version 1.2.0  install exactly that release, older or newer;
 #                                the channel is left as it is
+#   ./update.sh --version 1.2.0 --reinstall
+#                                install it even when 1.2.0 is what is
+#                                installed: for a tag deleted and pushed again
 #
 # Any other options are passed straight through to install.sh, so
 # `./update.sh --link` upgrades a symlinked development install.
@@ -38,7 +41,7 @@ CURRENT="$(head -1 "$REPO/VERSION" | tr -d '[:space:]')"
 # The channel is kept beside lib/update-check.sh's state, which reads it too.
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/$PROJECT"
 
-CHECK_ONLY=0; ASSUME_YES=0; PASSTHROUGH=(); SET_CHANNEL=""; WANT=""
+CHECK_ONLY=0; ASSUME_YES=0; PASSTHROUGH=(); SET_CHANNEL=""; WANT=""; REINSTALL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --check)    CHECK_ONLY=1 ;;
@@ -47,7 +50,8 @@ while [ $# -gt 0 ]; do
     --stable)   SET_CHANNEL=stable ;;
     --version)  WANT="${2:-}"; shift ;;
     --version=*) WANT="${1#--version=}" ;;
-    -h|--help)  sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --reinstall) REINSTALL=1 ;;
+    -h|--help)  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)          PASSTHROUGH+=("$1") ;;
   esac
   shift
@@ -162,6 +166,7 @@ release_lookup() {
 }
 
 WANT="${WANT#v}"
+[ "$REINSTALL" -eq 0 ] || [ -n "$WANT" ] || die "--reinstall needs --version: name the release to install again."
 if [ -n "$WANT" ] && ! printf '%s' "$WANT" | grep -Eq "$VERSION_RE"; then
   die "--version $WANT is not a version: give one like 1.2.3, 1.2.3.4 or 1.3.0-rc2."
 fi
@@ -170,7 +175,7 @@ if [ -n "$SET_CHANNEL" ]; then
   mkdir -p "$STATE"
   if [ "$SET_CHANNEL" = pre ]; then echo pre > "$STATE/channel"; else rm -f "$STATE/channel"; fi
   # What the last daily check found was found on the other channel.
-  [ -x "$REPO/lib/update-check.sh" ] && "$REPO/lib/update-check.sh" clear >/dev/null 2>&1 || true
+  if [ -x "$REPO/lib/update-check.sh" ]; then "$REPO/lib/update-check.sh" clear >/dev/null 2>&1 || true; fi
 fi
 CHANNEL=stable
 [ "$(head -1 "$STATE/channel" 2>/dev/null | tr -d '[:space:]')" = pre ] && CHANNEL=pre
@@ -181,8 +186,13 @@ say "== $PROJECT — installed v$CURRENT ($CHANNEL channel)"
 
 if [ -n "$WANT" ]; then
   # A named version is installed whether it is older or newer: --version is
-  # also how a pre-release is left for the stable release before it.
-  [ "$WANT" = "$CURRENT" ] && { say "   v$WANT is already installed"; exit 0; }
+  # also how a pre-release is left for the stable release before it. The same
+  # version again only with --reinstall: a tag can be deleted and pushed again
+  # on a new commit, and its version string does not change.
+  if [ "$WANT" = "$CURRENT" ] && [ "$REINSTALL" -eq 0 ]; then
+    say "   v$WANT is already installed; --reinstall installs it again"
+    exit 0
+  fi
   latest="$WANT"
   release_for "$WANT"
   say
@@ -206,7 +216,8 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
 fi
 
 if [ -n "$WANT" ]; then
-  confirm "   Install v$latest in place of v$CURRENT?" || { say "   Left alone."; exit 0; }
+  if [ "$latest" = "$CURRENT" ]; then q="   Install v$latest again?"; else q="   Install v$latest in place of v$CURRENT?"; fi
+  confirm "$q" || { say "   Left alone."; exit 0; }
 else
   confirm "   Update now?" || { say "   Left alone."; exit 0; }
 fi
@@ -227,7 +238,11 @@ tar -xzf "$tmp/$TARBALL_NAME" -C "$tmp/new" --strip-components=1 \
   || die "Could not unpack $TARBALL_NAME"
 [ -f "$tmp/new/manifest.sh" ] || die "$TARBALL_NAME has no manifest.sh"
 export CLAUDE_DIR="${CLAUDE_DIR:-$HOME/.claude}"
+# The arrays are reset for the manifest, which reads them; it is the new
+# release's, so its path is only known here.
+# shellcheck disable=SC1090,SC2034
 manifest_has() { ( FILES=(); DIRS=(); STATE_DIRS=(); REGISTRATIONS=(); . "$1" >/dev/null 2>&1; declare -F "$2" >/dev/null ); }
+# shellcheck disable=SC1090,SC2034
 manifest_run() { local m=$1 h=$2; shift 2; ( FILES=(); DIRS=(); STATE_DIRS=(); REGISTRATIONS=(); . "$m"; "$h" "$@" ); }
 run_hooks=1
 case " ${PASSTHROUGH[*]-} " in *" --dry-run "*) run_hooks=0 ;; esac
@@ -251,6 +266,26 @@ if ! tar -xzf "$tmp/$TARBALL_NAME" -C "$REPO" --strip-components=1; then
   fi
   die "Unpacking v$latest into $REPO failed — $REPO may be part old, part new. Re-run ./update.sh."
 fi
+
+# A file the installed release had and this one does not is deleted, so
+# install.sh cannot copy it back into ~/.claude. Only paths the previous
+# release's tarball listed are candidates: a skill's state/, a git checkout's
+# own files and anything a package writes here itself are never touched. The
+# list is kept in .release-files; an install without one, from a kit before
+# 1.6.0 or a checkout never updated, deletes nothing and starts the list.
+LC_ALL=C tar -tzf "$tmp/$TARBALL_NAME" \
+  | sed -e 's|^\./||' -e 's|^[^/]*/||' -e '/\/$/d' -e '/^$/d' | LC_ALL=C sort -u > "$tmp/release-files"
+if [ -f "$REPO/.release-files" ]; then
+  while IFS= read -r f; do
+    case "/$f/" in //*|*/../*|*/./*) continue ;; esac
+    if [ -L "$REPO/$f" ] || [ -f "$REPO/$f" ]; then
+      rm -f "$REPO/$f" && say "   removed $f (not in v$latest)"
+      d=$(dirname "$f")
+      while [ "$d" != . ] && rmdir "$REPO/$d" 2>/dev/null; do d=$(dirname "$d"); done
+    fi
+  done < <(LC_ALL=C sort -u "$REPO/.release-files" | LC_ALL=C comm -23 - "$tmp/release-files")
+fi
+cp "$tmp/release-files" "$REPO/.release-files"
 
 say "   now at v$latest"
 say
