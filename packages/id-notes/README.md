@@ -29,9 +29,10 @@ in a table next to a cell of words, is in quotes or given as an example, or
 was typed by you. Where the reply's words say what it is, the card shows
 those words; only ids with no such words are sent to a model for their note.
 Code, Jira keys (HBS-53) and letter-number words that are not ids (S3, A4, H2)
-are never marked.
+are never marked. Nor are F-numbers (F6) or the held-back lists that define
+them (`⎸   F6. …`): the related-items mod draws and tracks those.
 
-What counts as an id: an F-number (F6), an answer code (1b), a decision id
+What counts as an id: an answer code (1b), a decision id
 (D-18), a requirement id (ASGN-06), a project's letter-number id (C3.7, K9), a
 section reference (§8.2a), both ends of a range (D1–D9), and a label noun with
 a number ("item 12", "stage 0").

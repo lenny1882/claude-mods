@@ -146,12 +146,12 @@ test('a bare id has an orange chip, an explained one a dim chip', async ($, on) 
 })
 
 test('after a turn, every id is marked; the model is asked only for ids the reply gave no note', async ($, on) => {
-  const answer = 'F6 is still open. C3.7 (the skip for committed text) is built.'
+  const answer = 'G6 is still open. C3.7 (the skip for committed text) is built.'
   const prompts: string[] = []
   on('session.info', () => ({ value: { transcriptPath: '' } as never }))
   on('model.fork', (_, e) => {
     prompts.push(String((e as { prompt?: unknown }).prompt))
-    return { value: { isAnswered: true, text: 'F6: the held-back fix', usage: {} } as never }
+    return { value: { isAnswered: true, text: 'G6: the held-back fix', usage: {} } as never }
   })
   on('turn.complete', (_, e) => ({ text: e.answer, reason: 'answer' }) as never)
   on('ui.render', ($, e) => {
@@ -172,15 +172,15 @@ test('after a turn, every id is marked; the model is asked only for ids the repl
   for (let k = 0; k < 200 && !(await drawnNote()); k++) await new Promise(r => setTimeout(r, 5))
 
   expect(prompts).toHaveLength(1)
-  expect(prompts[0]).toContain('references: F6.')
+  expect(prompts[0]).toContain('references: G6.')
   expect(prompts[0]).not.toContain('references: C3.7')
 
   const ui = await $.ui.mount({ ...MESSAGE, props: { text: answer, isFirstOfReply: true }, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /still open/ }))?.text).toContain('**F6** is still open. **C3.7** (the skip')
+  expect((await ui.find({ type: 'Text', text: /still open/ }))?.text).toContain('**G6** is still open. **C3.7** (the skip')
   expect(await ui.find({ type: 'Text', text: ': the held-back fix' })).not.toBeUndefined()
   expect(await ui.find({ type: 'Text', text: ': the skip for committed text' })).not.toBeUndefined()
   const chips = (id: string) => ui.findAll({ type: 'Text', text: id }).then(ts => ts.filter(t => t.text === id))
   expect((await chips('C3.7')).map(t => t.props.dimColor)).toEqual([true, true])
-  expect((await chips('F6')).map(t => t.props.color)).toEqual(['#ff8700', '#ff8700'])
+  expect((await chips('G6')).map(t => t.props.color)).toEqual(['#ff8700', '#ff8700'])
   await ui.unmount()
 })

@@ -1,5 +1,4 @@
-// Finds the reference ids a reply uses: an F-number from a held-back list
-// (F6), an answer code (1b, 2a), a GSD decision id (D-18), a requirement id
+// Finds the reference ids a reply uses: an answer code (1b, 2a), a GSD decision id (D-18), a requirement id
 // (ASGN-06), a project's own letter-number ids (C3.7, E3, K9), section
 // references (§8.2a), both ends of a range (D1–D9), and labels coined in the
 // session: a label noun and a number ("item 12"). Every one is marked; each is
@@ -17,7 +16,8 @@
 // id or label the user typed in the session. A label also counts when it
 // numbers a list in the same reply. Code blocks and inline code are ignored.
 //
-// Jira keys (HBS-53) are not ids here; requirement ids are told apart by the
+// F-numbers (F6) and the held-back lists that define them are the
+// related-items mod's, and are left alone. Jira keys (HBS-53) are not ids here; requirement ids are told apart by the
 // leading zero GSD gives them. Letter-number words that are not ids (S3, A4,
 // H2, M2 …) are left alone.
 
@@ -42,6 +42,17 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // A case-insensitive spelling of a lower-case word, for use inside a pattern
 // whose other parts are case-sensitive.
 const anyCase = (w: string) => w.replace(/[a-z]/g, c => `[${c}${c.toUpperCase()}]`)
+
+// F-numbers (F21) and the held-back lists that define them (`⎸   F21. …`)
+// belong to the related-items mod, which draws and tracks them; id-notes
+// leaves both alone, so the two never mark the same id.
+const F_NUMBER = /^F\d{1,4}$/
+const HELD_BACK = /^⎸.*$/gm
+
+/** Drops the held-back lines a Stay in step reply ends with. */
+export function stripHeldBack(text: string): string {
+  return text.replace(HELD_BACK, '')
+}
 
 /** Drops fenced blocks and inline code. */
 export function stripCode(text: string): string {
@@ -136,8 +147,8 @@ export type Ref = { id: string; bare: boolean; note?: string }
  * @param previous the reply before this one: its text and Bash commands
  */
 export function refIds(reply: string, said = '', previous = ''): Ref[] {
-  const msg = stripCode(reply)
-  const prev = stripCode(previous)
+  const msg = stripHeldBack(stripCode(reply))
+  const prev = stripHeldBack(stripCode(previous))
 
   const seen = new Set<string>()
   const ok = new Set<string>()
@@ -147,7 +158,7 @@ export function refIds(reply: string, said = '', previous = ''): Ref[] {
 
   for (const m of msg.matchAll(new RegExp(`${BEFORE}(${CORE})${AFTER}`, 'g'))) {
     const id = m[1] as string
-    if (COMMON.has(id)) continue
+    if (COMMON.has(id) || F_NUMBER.test(id)) continue
     seen.add(id)
     pat.set(id, escape(id))
   }
@@ -157,7 +168,7 @@ export function refIds(reply: string, said = '', previous = ''): Ref[] {
   for (const m of msg.matchAll(rangeRe)) {
     const a = m[1] as string
     const b = m[2] as string
-    if (COMMON.has(a) || COMMON.has(b)) continue
+    if (COMMON.has(a) || COMMON.has(b) || F_NUMBER.test(a) || F_NUMBER.test(b)) continue
     for (const id of [a, b]) {
       seen.add(id)
       pat.set(id, escape(id))
