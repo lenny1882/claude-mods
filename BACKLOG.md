@@ -9,8 +9,9 @@ needs to draw in the desktop app, VS Code or the mobile apps.
 **Layout.** The CLI runs in the fullscreen layout: the `related-items` count,
 a float from the `BesidePrompt` site, which exists only in fullscreen, is
 drawn. Floats from that site reach only part of the way in from the right
-(`floatColumns`: 40 of a 105-column terminal), so nothing a mod floats there
-can reach the left side of the prompt area. The `Placeholder` site, beside the
+(`floatColumns`: a fixed 40 columns, the same at 105, 211 and 217 columns
+wide), so nothing a mod floats there can reach the left side of the prompt
+area. The `Placeholder` site, beside the
 prompt's mark, is drawn only in a new session before the first prompt, so it
 cannot carry a message mid-session.
 
