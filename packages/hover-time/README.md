@@ -13,14 +13,24 @@ that are each versioned, released and installed on their own.
 
 ## What you actually see
 
-Hover over a prompt or a reply and a dim time appears at the left of the
-blank line above it: `14:02` for today, `5 Dec 14:02` for an earlier day, in
-local time. Move the pointer away and it goes. A reply split by tool calls is
-stamped once, on the block that opens it.
+Hover over any row of the transcript and its date and time appear on the
+blank line above it, where the row's text starts: `₂₀₂₆₋₁₂₋₀₇ ₁₄.₀₂`, in local
+time, dim, italic and in subscript characters. The terminal draws every
+character at one size, so subscript, which most fonts draw shorter and lower
+in the cell, is what makes it look smaller. Move the pointer away and it
+goes. Every row is covered:
 
-Rows from a resumed session (`--resume`) are stamped too, from the times the
-transcript file keeps. Only the CLI is covered; nothing is drawn in the
-desktop app, VS Code or the mobile apps.
+- your prompts and other user-side messages (task notifications included);
+- every block of a reply, summaries of the text before a tool call included;
+- tool calls, with how long each ran once it has ended: `₂₀₂₆₋₁₂₋₀₇ ₁₄.₀₂ · ₃.₄ₛ`;
+- a folded run of tool calls ("Read 3 files"), at its first call's time;
+- slash-command output, at the time it printed;
+- the startup notices under the logo, at the time the session started.
+
+Rows from a resumed session (`--resume`) take their times from the transcript
+file, except slash-command output, which the transcript does not tie to its
+row; those rows get no time rather than a wrong one. Only the CLI is covered;
+nothing is drawn in the desktop app, VS Code or the mobile apps.
 
 ## Install
 
@@ -74,20 +84,29 @@ from a downloaded tarball as well as a clone — no git needed.
 One hooks module, `plugin/hooks/register.tsx`:
 
 - **`session.append`** records the time each prompt and reply row is stored,
-  by the row's uuid, in `$.state` (the last 1000 rows). A failure there passes
-  the row on untouched, so a row is never held back.
-- **`ui.render`** on `UserMessage` and `AssistantMessage` (the opening block of
-  a reply only) lets Claude Code draw the row (`await next(e)`), wraps it in a
-  Box keyed by the row's id, and adds the time as a Box drawn
-  `position: "absolute"`, `top: 0`, `display: "none"` with
-  `hover: { display: "flex" }`. The keyed Box makes the row a hover scope.
-  The stamp sits over the row's own blank top line, inside the row's site,
-  because a site cuts off what is drawn above it.
+  by the row's uuid, and **`tool.call`** the time each call starts and ends,
+  by its `tool_use_id`, in `$.state` (the last 1000 of each). A failure in
+  either passes the row or call on untouched.
+- **`session.start`** records when the session started, once: a reload runs
+  it again and keeps the first time. The startup notices take that time.
+- **`ui.render`** on `UserMessage`, `AssistantMessage`, `ToolUse`, `ToolGroup`,
+  `CommandOutput` and `InfoNotice` lets Claude Code draw the row
+  (`await next(e)`), wraps it in a Box keyed by the row's component and id, and
+  adds the time as a Box drawn `position: "absolute"`, `top: 0`, `left: 2`,
+  `display: "none"` with `hover: { display: "flex" }`. The keyed Box makes the
+  row a hover scope. The stamp sits over the row's own blank top line, inside
+  the row's site, because a site cuts off what is drawn above it; `left: 2`
+  puts it past the bullet's or prompt mark's gutter.
 - A row with no recorded time (one loaded by `--resume`, or older than the last
-  1000) takes its time from the transcript file's `timestamp` field, read with
-  `$.fs.read` at most once every 2 seconds. The row's render id is looked up
-  as the row's `uuid` and as a reply's API `message.id`, since the API calls it
-  "the message id" without saying which.
+  1000) takes it from the transcript file, read with `$.fs.read` at most once
+  every 2 seconds: each row's `timestamp` under its `uuid`, a reply's API
+  `message.id` and the id of each `tool_use` block in it; a call's end is the
+  time of the row holding its `tool_result`. The row's render id is looked up
+  as both, since the API calls it "the message id" without saying which.
+- Slash-command output is in the transcript under no id its row is drawn
+  with, so it takes the time it is first drawn. Rows first drawn within
+  5 seconds of the mod loading (a resume, a reload) are taken as old and get
+  no time.
 
 It relies on hover groups, which `id-notes` also uses. If a Claude Code update
 changes them, the symptom is no stamp on hover; the rows themselves are still

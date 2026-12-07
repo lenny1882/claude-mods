@@ -1,10 +1,17 @@
-// When each row of the conversation was stored, by the row's uuid, in
-// milliseconds since the epoch. Recorded as rows arrive; rows loaded by
-// --resume are read from the transcript instead.
+// Times by id, in milliseconds since the epoch: a prompt or reply row's uuid,
+// or a tool call's tool_use_id. Recorded as rows arrive and calls run; rows
+// loaded by --resume are read from the transcript instead.
 export type Times = Record<string, number>
 
 declare module 'claude-code' {
   interface PluginState {
-    'hover-time': { times: Times }
+    'hover-time': {
+      // When each row was stored, and when each tool call started.
+      times: Times
+      // When each tool call ended.
+      ends: Times
+      // When the session started (0 until it has), for the startup notices.
+      started: number
+    }
   }
 }
