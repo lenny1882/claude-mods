@@ -343,6 +343,8 @@ export const register: Register = on => {
     // is a right-eighth block then a left-eighth block (BAR), which meet on the
     // line between the reply's two gutter cells: a thin stripe centred in the
     // gutter, under its bullet, with the labels in line with the reply's text.
+    // A dropped item's label is struck with its text, but not the spaces that
+    // right-align it, so no line runs into the gutter.
     // A picked or dropped row's mark sits in the label column, under the `F` of
     // the widest label drawn: labels are right-aligned in five cells. With no
     // item rows, the picked and dropped numbers set it instead.
@@ -357,7 +359,8 @@ export const register: Register = on => {
         return (
           <Text wrap="truncate-end">
             <Text bold color={VIOLET}>
-              {`F${n}.`.padStart(5)}
+              {' '.repeat(Math.max(0, 5 - `F${n}.`.length))}
+              <Text strikethrough={state === 'dropped'}>{`F${n}.`}</Text>
             </Text>{' '}
             {state === 'picked' ? '✓ ' : ''}
             <Text strikethrough={state === 'dropped'} dimColor={state !== 'open'}>

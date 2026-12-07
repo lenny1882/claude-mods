@@ -106,7 +106,9 @@ test('a reply is drawn without its lines, then one bordered row per line with st
     b => b.props.flexDirection === 'row' && (b.children as Node[]).length === 2,
   )
   expect(listRow?.props.marginLeft).toBeUndefined()
-  const labels = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(t => /^ *F\d+\.$/.test(textOf(t)))
+  const labels = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(
+    t => /^ *F\d+\.$/.test(textOf(t)) && t.props.bold === true,
+  )
   // Right-aligned in five columns, as the style writes them.
   expect(labels.map(textOf)).toEqual([' F21.', ' F22.', 'F460.'])
   for (const l of labels) expect(l.props).toMatchObject({ bold: true, color: '#af87ff' })
@@ -116,6 +118,16 @@ test('a reply is drawn without its lines, then one bordered row per line with st
     t => textOf(t) === 'A later one, once the count has climbed.',
   )
   expect(struck?.props.strikethrough).toBe(true)
+  // The dropped item's label is struck too, without the padding before it; the
+  // picked and open ones are not.
+  const tags = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(
+    t => /^F\d+\.$/.test(textOf(t)) && t.props.bold !== true,
+  )
+  expect(tags.map(t => [textOf(t), t.props.strikethrough])).toEqual([
+    ['F21.', false],
+    ['F22.', false],
+    ['F460.', true],
+  ])
   await ui.unmount()
 })
 
