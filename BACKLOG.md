@@ -6,11 +6,13 @@ package's own `BACKLOG.md`.
 **Scope.** Every mod here is for the CLI (the terminal surface) only. None
 needs to draw in the desktop app, VS Code or the mobile apps.
 
-**Open question.** Whether I run the CLI in the fullscreen layout or on the
-main screen is not known yet. It decides the design of items 1 and 4, which
-each have a fullscreen-only option and a main-screen fallback. A clue:
-`id-notes`' hover cards work for me, so the terminal does report the pointer;
-the API says clicks are reported only in fullscreen, so I may well be in it.
+**Layout.** The CLI runs in the fullscreen layout: the `related-items` count,
+a float from the `BesidePrompt` site, which exists only in fullscreen, is
+drawn. Floats from that site reach only part of the way in from the right
+(`floatColumns`: 40 of a 105-column terminal), so nothing a mod floats there
+can reach the left side of the prompt area. The `Placeholder` site, beside the
+prompt's mark, is drawn only in a new session before the first prompt, so it
+cannot carry a message mid-session.
 
 - **1.** Show the subscription account's domain at the top left of the prompt bar.
 - **3.** Keep the notifications shown while Claude Code starts, so none are lost.
@@ -48,6 +50,11 @@ session is billing to.
 - *Verdict.* Feasible. Exact top-left placement needs option 1, so only in
   the fullscreen layout, and a test of how it looks; on the main screen,
   options 2–3 are the fallback.
+- *Since then (2026-12-07).* Fullscreen is confirmed, but the float from
+  option 1 cannot reach the top left: it reaches only `floatColumns` in from
+  the right. The domain can go at the top right of the prompt bar (a float on
+  the row against it, flush right, as `related-items` draws its count; the
+  two would share that row) or in the footer (options 2–3).
 
 ## 3. Keep the notifications shown while Claude Code starts
 
