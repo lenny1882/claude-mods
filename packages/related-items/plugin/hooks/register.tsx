@@ -35,7 +35,10 @@ const SAME = 0.6
 
 const ITEM = /^⎸ *F(\d+)\. (.*?)\s*$/
 const PICKED = /^⎸ *Picked:\s*(.*?)\s*$/i
-const DROPPED = /^⎸ *Dropped:\s*F(\d+)\b\s*(?:[—–:-]\s*)?(.*?)\s*$/i
+// An F-number in a Picked line is a word of its own: `F21`, never the `f28`
+// inside a commit hash such as `732ff28`.
+const F_WORD = /(?<![\w-])F(\d+)\b/gi
+const DROPPED = /^⎸ *Dropped:\s*F(\d+)\b\.?\s*(?:[—–:-]\s*)?(.*?)\s*$/i
 
 export type Parsed = {
   items: { n: number; text: string }[]
@@ -54,7 +57,7 @@ export function parse(text: string): Parsed {
     }
     const p = PICKED.exec(line)
     if (p) {
-      for (const m of (p[1] as string).matchAll(/F(\d+)/gi)) out.picked.push(Number(m[1]))
+      for (const m of (p[1] as string).matchAll(F_WORD)) out.picked.push(Number(m[1]))
       continue
     }
     const d = DROPPED.exec(line)
@@ -340,9 +343,11 @@ export const register: Register = on => {
     // is a right-eighth block then a left-eighth block (BAR), which meet on the
     // line between the reply's two gutter cells: a thin stripe centred in the
     // gutter, under its bullet, with the labels in line with the reply's text.
-    // A picked or dropped row's mark sits in the label column, where the `F` of
-    // the list's labels sits: labels are right-aligned in five cells.
-    const widest = Math.max(0, ...[...p.items.map(it => it.n), ...p.picked, ...p.dropped.map(d => d.n)])
+    // A picked or dropped row's mark sits in the label column, under the `F` of
+    // the widest label drawn: labels are right-aligned in five cells. With no
+    // item rows, the picked and dropped numbers set it instead.
+    const labelled = p.items.length > 0 ? p.items.map(it => it.n) : [...p.picked, ...p.dropped.map(d => d.n)]
+    const widest = Math.max(0, ...labelled)
     const markCell = (mark: string) => (' '.repeat(Math.max(0, 5 - `F${widest}.`.length)) + mark).padEnd(5)
     const rows = [
       ...p.items.map(({ n, text: t }) => {

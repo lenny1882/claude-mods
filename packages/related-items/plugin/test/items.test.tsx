@@ -299,3 +299,38 @@ test('a failed rebuild does not stop a reply\'s items being kept', async ($, on)
   }
   expect(r.additionalContext?.[0]).toContain('F21. The push command for main')
 })
+
+test('a Picked line takes only whole F-numbers, not the f28 inside a commit hash', () => {
+  expect(parse('⎸ Picked: F21 — committed as 732ff28 and 7ab6f18').picked).toEqual([21])
+  expect(parse('⎸ Picked: item 6, committed as 732ff28').picked).toEqual([])
+  expect(parse('⎸ Picked: f3, F12 and F460.').picked).toEqual([3, 12, 460])
+})
+
+test('a Dropped line may put a full stop after the number', () => {
+  expect(parse('⎸ Dropped: F3. The release choice covers it.').dropped).toEqual([
+    { n: 3, why: 'The release choice covers it.' },
+  ])
+  expect(parse('⎸ Dropped: F3 — gone').dropped).toEqual([{ n: 3, why: 'gone' }])
+})
+
+for (const n of [8, 28, 460]) {
+  test(`with F${n} the widest label, the picked and dropped marks sit under its F`, async ($, on) => {
+    on('ui.render', engine as never)
+    const reply = [`⎸${`F${n}.`.padStart(5)} The item.  `, `⎸ Picked: F${n} — committed as 732ff28`, '⎸ Dropped: F1. Gone.'].join('\n')
+    on('state.get', () => ({ value: { value: apply({}, parse(reply)), version: 1 } }))
+    const ui = await $.ui.mount({
+      plugin: 'related-items',
+      component: 'AssistantMessage',
+      requestId: `w${n}`,
+      props: { text: reply, isFirstOfReply: true },
+      surface: 'terminal',
+    } as never)
+    const cells = ((await ui.findAll({ type: 'Text' })) as Node[]).map(textOf)
+    const label = cells.find(c => /^ *F\d+\.$/.test(c)) as string
+    const marks = cells.filter(c => /^ *[✓✗] *$/.test(c))
+    expect(marks).toHaveLength(2)
+    for (const m of marks) expect(m.search(/[✓✗]/)).toBe(label.indexOf('F'))
+    expect(cells.some(c => c.includes('F28') && n !== 28)).toBe(false)
+    await ui.unmount()
+  })
+}
