@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { duration, stamp, subscript, transcriptTimes } from '../hooks/register'
+import { duration, stamp, stampTop, subscript, transcriptTimes } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 const kids = (n: Node) => n.children.filter((c): c is Node => typeof c === 'object' && c !== null)
@@ -101,7 +101,10 @@ test('a prompt stored in this session gets a hidden stamp with its time, and sta
     expect(s?.props.top).toBe(0)
     // In line with the row's text, past the two-cell gutter of its bullet or mark.
     expect(s?.props.left).toBe(2)
-    expect(kids(s as Node)[0]?.props).toMatchObject({ dimColor: true, italic: true })
+    // The theme's grey, not dimColor, which a hovered folded run brightens.
+    expect(kids(s as Node)[0]?.props).toMatchObject({ color: 'inactive' })
+    expect(kids(s as Node)[0]?.props.dimColor).toBeUndefined()
+    expect(kids(s as Node)[0]?.props.italic).toBeUndefined()
     expect([stamp(before), stamp(Date.now())].map(subscript)).toContain(textOf(s))
     await ui.unmount()
   }
@@ -269,4 +272,15 @@ test('slash-command output drawn as the mod loads is taken as old, and gets no t
   } as never)
   expect(((await ui.drawn()) as unknown as Node).type).toBe('Text')
   await ui.unmount()
+})
+
+test('slash-command output has its stamp on the blank line above the /command echo', () => {
+  // `/items`: the echo takes one line, so the stamp goes two above the output.
+  expect(stampTop('CommandOutput', 'items', '', 105)).toBe(-2)
+  // An echo longer than the terminal is wide wraps, and the stamp goes above all of it.
+  expect(stampTop('CommandOutput', 'release', 'x'.repeat(150), 105)).toBe(-3)
+  // No width known: the echo is taken as one line.
+  expect(stampTop('CommandOutput', 'items')).toBe(-2)
+  // Every other row opens with a blank line of its own.
+  for (const c of ['UserMessage', 'AssistantMessage', 'ToolUse', 'ToolGroup', 'InfoNotice']) expect(stampTop(c)).toBe(0)
 })

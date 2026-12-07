@@ -47,6 +47,19 @@ const GUTTER = 2
 // drawn again, not new ones.
 const SETTLE_MS = 5000
 
+/**
+ * How far above a row its stamp goes. Most rows open with a blank line of
+ * their own, which holds it (0). Slash-command output opens on its text, under
+ * the `/command args` echo, so its stamp goes on the blank line above the echo:
+ * one line above each line the echo takes at `columns` wide.
+ */
+export function stampTop(component: string, command = '', args = '', columns?: number): number {
+  if (component !== 'CommandOutput') return 0
+  const echo = GUTTER + 1 + command.length + (args === '' ? 0 : 1 + args.length)
+  const lines = columns !== undefined && columns > 0 ? Math.max(1, Math.ceil(echo / columns)) : 1
+  return -(lines + 1)
+}
+
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** `2026-12-07 14.02`: the date and time, in local time. */
@@ -216,17 +229,23 @@ export const register: Register = on => {
         isTool && end !== undefined && end >= at ? `${stamp(at)} · ${duration(end - at)}` : stamp(at),
       )
 
+      const top =
+        e.component === 'CommandOutput'
+          ? stampTop(e.component, e.props.command, e.props.args, e.viewport?.columns)
+          : 0
       const { Box, Text } = $.ui.resolve(e)
       // The keyed Box makes the row a hover scope: the stamp shows while the
-      // pointer is anywhere over the row, over the row's own top line, starting
-      // where the row's text does, past the bullet or prompt mark's gutter. The
-      // terminal has one text size, so subscript, italics and the dim colour are
-      // what set it apart from the text.
+      // pointer is anywhere over the row, over the row's own top line (above the
+      // echo for slash-command output), starting where the row's text does, past
+      // the bullet or prompt mark's gutter. The terminal has one text size, so
+      // subscript and the theme's grey are what set it apart from the text. The
+      // grey is a colour, not `dimColor`: a folded run brightens its dim text
+      // while hovered, and that would turn a dim stamp white.
       return (
         <Box key={`hover-time.${e.component}.${e.requestId}`.slice(0, 64)} flexDirection="column">
           {drawn}
-          <Box position="absolute" top={0} left={GUTTER} display="none" hover={{ display: 'flex' }}>
-            <Text dimColor italic>
+          <Box position="absolute" top={top} left={GUTTER} display="none" hover={{ display: 'flex' }}>
+            <Text color="inactive">
               {text}
             </Text>
           </Box>

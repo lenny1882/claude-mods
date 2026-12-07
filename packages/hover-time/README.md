@@ -15,7 +15,7 @@ that are each versioned, released and installed on their own.
 
 Hover over any row of the transcript and its date and time appear on the
 blank line above it, where the row's text starts: `₂₀₂₆₋₁₂₋₀₇ ₁₄.₀₂`, in local
-time, dim, italic and in subscript characters. The terminal draws every
+time, in the theme's grey and in subscript characters. The terminal draws every
 character at one size, so subscript, which most fonts draw shorter and lower
 in the cell, is what makes it look smaller. Move the pointer away and it
 goes. Every row is covered:
@@ -24,7 +24,8 @@ goes. Every row is covered:
 - every block of a reply, summaries of the text before a tool call included;
 - tool calls, with how long each ran once it has ended: `₂₀₂₆₋₁₂₋₀₇ ₁₄.₀₂ · ₃.₄ₛ`;
 - a folded run of tool calls ("Read 3 files"), at its first call's time;
-- slash-command output, at the time it printed;
+- slash-command output, at the time it printed, on the line above its
+  `/command` echo, since the output itself opens on its text;
 - the startup notices under the logo, at the time the session started.
 
 Rows from a resumed session (`--resume`) take their times from the transcript
