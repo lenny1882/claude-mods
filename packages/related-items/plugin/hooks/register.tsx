@@ -26,6 +26,9 @@ const VIOLET = '#af87ff'
 // cell and ▏ the left eighth of the second, so together they are one quarter
 // of a cell wide and centred in the two-cell gutter.
 const BAR = '▕▏'
+// Every row of text this mod draws starts past the two-cell gutter, in line
+// with the reply's text; only the border's bar sits in the gutter.
+const GUTTER = '  '
 // Most of the same words: a new item this close to an open one is the same item.
 const SAME = 0.6
 
@@ -182,14 +185,46 @@ export const register: Register = on => {
     next(e),
   )
 
+  // The stored reply: the open items, past the gutter, labels right-aligned as
+  // the styles write them. The terminal draws it with the hook below instead.
   on('command.run', { command: 'items' }, async $ => {
     const open = openItems(await read($, items))
     return {
       text:
         open.length === 0
           ? 'No related items are open.'
-          : open.map(it => `F${it.n}. ${it.text}`).join('\n'),
+          : open.map(it => `${GUTTER}${`F${it.n}.`.padStart(5)} ${it.text}`).join('\n'),
     }
+  })
+
+  // /items drawn like a reply's list: the open items with the same border and
+  // labels, and nothing else.
+  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
+    if (e.props.command !== 'items' || e.props.isErrored) return next(e)
+    const open = openItems(await read($, items))
+    const { Box, Text } = $.ui.resolve(e)
+    if (open.length === 0) return <Text dimColor>No related items are open.</Text>
+    return (
+      <Box flexDirection="row">
+        <Box flexDirection="column">
+          {open.map(() => (
+            <Text bold color={VIOLET}>
+              {BAR}
+            </Text>
+          ))}
+        </Box>
+        <Box flexDirection="column" flexShrink={1}>
+          {open.map(it => (
+            <Text wrap="truncate-end">
+              <Text bold color={VIOLET}>
+                {`F${it.n}.`.padStart(5)}
+              </Text>{' '}
+              {it.text}
+            </Text>
+          ))}
+        </Box>
+      </Box>
+    )
   })
 
   // In the fullscreen layout the count floats on the row directly against the

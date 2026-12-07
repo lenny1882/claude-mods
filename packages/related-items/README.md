@@ -27,7 +27,8 @@ that are each versioned, released and installed on their own.
   the text, with Claude Code's blank row under it.
 - **A picked or dropped line** shows its mark (`✓`, `✗`) in the label column,
   where the labels' `F` sits.
-- **`/items`** lists the open items in full.
+- **`/items`** lists the open items in full, drawn like a reply's list, with the
+  same border and labels and nothing else.
 - **The output styles** `related-items:Stay in step` and
   `related-items:Stay in step (concise)` ship with the mod; pick one with
   `/output-style`. They write the items, plus a `⎸ Picked: F21 F24` line for

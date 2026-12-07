@@ -17,6 +17,21 @@ shipped without touching the rest.
 | [`related-items`](packages/related-items/) | Draws the items a reply held back as one bordered list with each item's state, counts the open ones above the prompt, and carries the Stay in step output styles that write them |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
+## Drawing in the terminal
+
+Every mod here that draws in the transcript or around the prompt follows the
+same layout, so its rows line up with Claude Code's own:
+
+- **Text starts in column 2**, past the two-cell gutter where Claude Code puts
+  a reply's `●` or the prompt's mark. That covers headings, labels, counts,
+  stamps, command output and any plain text a mod returns as a reply.
+- **Only bars and borders sit in the gutter**: a border down a list goes in
+  columns 0–1, centred on the line between them (`▕▏`).
+- **No padding of the mod's own** above or below a row: spacing comes from
+  Claude Code, and a gap that only it can remove is said to be its own.
+
+Check new drawing against these before showing it, not after.
+
 ## Install a package
 
 Needs `curl`, `tar` and `jq`. Set `pkg` to a name from the table:

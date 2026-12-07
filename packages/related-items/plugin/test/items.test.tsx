@@ -211,3 +211,41 @@ test("picked and dropped rows put their mark where the labels' F sits", async ($
   const three = await draw([REPLY, marks].join('\n'))
   expect(three).toContain('✓     picked F21')
 })
+
+test('/items answers the open items alone, labels right-aligned past the gutter', async ($, on) => {
+  on('state.get', () => ({ value: { value: apply(apply({}, parse(REPLY)), parse('⎸ Picked: F21')), version: 1 } }))
+  on('command.run', () => ({ text: '' }) as never)
+  const r = (await $.command.run({ command: 'items', args: '' } as never)) as { text: string }
+  // Past the two-cell gutter, labels right-aligned in five cells.
+  expect(r.text).toBe(['   F22. A version that pins the card to the left edge.', '  F460. A later one, once the count has climbed.'].join('\n'))
+})
+
+test('/items is drawn as the bordered list alone, with no heading', async ($, on) => {
+  on('ui.render', engine as never)
+  on('state.get', () => ({ value: { value: apply({}, parse(REPLY)), version: 1 } }))
+  const ui = await $.ui.mount({
+    plugin: 'related-items',
+    component: 'CommandOutput',
+    requestId: 'c1',
+    props: { command: 'items', args: '', text: 'x', isErrored: false },
+    surface: 'terminal',
+  } as never)
+  const texts = (await ui.findAll({ type: 'Text' })) as Node[]
+  expect(texts.some(t => textOf(t).includes('Related items'))).toBe(false)
+  expect(texts.filter(t => textOf(t) === '▕▏')).toHaveLength(3)
+  expect(texts.map(textOf)).toContain(' F21. The push command for main, the branch and the tag in one line.')
+  await ui.unmount()
+})
+
+test("another command's output is left to the engine", async ($, on) => {
+  on('ui.render', engine as never)
+  const ui = await $.ui.mount({
+    plugin: 'related-items',
+    component: 'CommandOutput',
+    requestId: 'c2',
+    props: { command: 'cost', args: '', text: 'Total cost: 0', isErrored: false },
+    surface: 'terminal',
+  } as never)
+  expect(textOf(await ui.drawn())).toBe('Total cost: 0')
+  await ui.unmount()
+})
