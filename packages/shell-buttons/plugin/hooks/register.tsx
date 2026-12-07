@@ -22,13 +22,22 @@
 //
 // The buttons are clicked: in the terminal a click reaches a Button in the
 // transcript only in the fullscreen layout, which is where this is used.
+//
+// A closed shell fence is drawn in cyan; other code keeps the engine's syntax
+// highlighting. The engine's own drawing reaches a mod sealed
+// (`{ type: "engine" }`), so its colours cannot be changed in place: the mod
+// draws the fence's source itself, as cyan Text in column 2, past the two-cell
+// gutter, like the reply's text. Line breaks and indentation are the source's
+// own; the shell fence's highlighting is gone.
 import type { Register } from 'claude-code'
 
 const SHELLS = new Set(['bash', 'sh', 'shell', 'zsh', 'console'])
 
-// The buttons are drawn as blue glyphs, not words: two overlapping squares for
+// The buttons are drawn as cyan glyphs, not words: two overlapping squares for
 // Copy, a play triangle for Run. Their labels name them for a screen reader.
-const BLUE = '#5fafff'
+// `cyan` is the terminal's own ANSI cyan, so it follows the terminal's palette.
+const CYAN = 'cyan'
+
 // A space either side of each glyph, inside the button, so its highlight
 // (inverse under the pointer or focus) pads the glyph on both sides.
 const COPY = ' ⧉ '
@@ -48,9 +57,25 @@ export function forTerminal(source: string): string {
   return source.replace(/^\s*[!$] ?/, '').replace(/\s+$/, '')
 }
 
+/**
+ * The command Run puts in the prompt: the terminal form with `\`-continued
+ * lines joined into one, so bash mode gets a single line to run.
+ */
+export function forRun(source: string): string {
+  return forTerminal(source).replace(/[ \t]*\\\r?\n[ \t]*/g, ' ')
+}
+
 /** Whether the hint line says the prompt is in bash mode. */
 export function isBashHint(hint: string, hintAtClick: string): boolean {
   return hint !== hintAtClick && /\b(bash|shell)\b/i.test(hint)
+}
+
+/** The fence's source as a Text may hold it: tabs as four spaces, no other control characters but newlines, no trailing newline. */
+export function asText(source: string): string {
+  return source
+    .replace(/\t/g, '    ')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')
+    .replace(/\n+$/, '')
 }
 
 export const register: Register = on => {
@@ -82,13 +107,17 @@ export const register: Register = on => {
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     const { language, source, isClosed } = e.props
     if (!isClosed || !isShell(language, source)) return next(e)
-    const drawn = await next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
+    const code = (
+      <Box paddingLeft={2}>
+        <Text color={CYAN}>{asText(source)}</Text>
+      </Box>
+    )
     // The first glyph lands in column 2, in line with the reply's text: the
     // button's own padding space sits in the gutter's second cell.
     return (
       <Box flexDirection="column">
-        {drawn}
+        {code}
         <Box flexDirection="row" paddingLeft={1} columnGap={1}>
           <Button
             key="copy"
@@ -96,18 +125,18 @@ export const register: Register = on => {
             plain
             onPress={press => $.ui.copy({ text: forTerminal(source), surface: press.surface })}
           >
-            <Text color={BLUE}>{COPY}</Text>
+            <Text color={CYAN}>{COPY}</Text>
           </Button>
           <Button
             key="run"
             label="Run"
             plain
             onPress={async () => {
-              held = { command: forTerminal(source), hintAtClick: hint, at: Date.now() }
+              held = { command: forRun(source), hintAtClick: hint, at: Date.now() }
               $.ui.toast('Type ! to run')
             }}
           >
-            <Text color={BLUE}>{RUN}</Text>
+            <Text color={CYAN}>{RUN}</Text>
           </Button>
         </Box>
       </Box>

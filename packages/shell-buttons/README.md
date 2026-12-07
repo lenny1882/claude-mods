@@ -12,15 +12,19 @@ that are each versioned, released and installed on their own.
 
 ## What you actually see
 
-Under every shell code block in a reply, two blue buttons drawn as glyphs, in
-line with the reply's text:
+Every shell code block in a reply is drawn in cyan, in line with the reply's
+text, with two cyan buttons drawn as glyphs under it. The block loses Claude
+Code's syntax highlighting: Claude Code hands a mod its drawing of a code block
+sealed, so the mod draws the block's source itself. Other code keeps its
+highlighting.
 
 - **Copy** (`⧉`, two overlapping squares) puts the command on the clipboard without a leading `! ` or `$ `,
   ready to paste into your own terminal.
 - **Run** (`▶`) gets the command into the prompt in bash mode. A mod cannot
   switch the prompt to bash mode (only a typed `!` does, and a filled `!cmd`
   goes to Claude as text), so Run holds the command and a toast in the top
-  right says `Type ! to run`. Type `!` and the command goes in after it;
+  right says `Type ! to run`. Type `!` and the command goes in after it, as
+  one line where the block continues lines with a trailing `\`;
   press Enter to run it in Claude Code's own `!` shell, outside the sandbox,
   as your user. Any other key cancels, with a `Run cancelled` toast. A held
   command is ignored after 60 seconds. Toasts are plain text: none takes a
@@ -85,9 +89,12 @@ from a downloaded tarball as well as a clone — no git needed.
 Four hooks in `plugin/hooks/register.tsx`:
 
 - **`ui.render` on `CodeBlock`** (raised on the terminal only), once a fence
-  has closed: lets Claude Code draw the block (`await next(e)`) and adds a row
-  of two plain `Button`s under it, the glyphs in column 2. Copy calls
-  `$.ui.copy`; Run holds the command in a module variable and toasts.
+  has closed: draws a shell block's source as cyan `Text` in column 2 (Claude
+  Code's own drawing, from `next(e)`, is a sealed `{ type: "engine" }` node a
+  mod cannot recolour) and adds a row of two plain `Button`s under it, the
+  glyphs in column 2. Copy calls `$.ui.copy`; Run joins `\`-continued lines,
+  holds the command in a module variable and toasts. Other blocks go to
+  Claude Code unchanged.
 - **`ui.render` on `PromptHint`** reads the hint line under the prompt. Its
   wording changes in bash mode, the only sign of it a mod can see; when it
   changes to one naming bash or shell while a command is held, the hook

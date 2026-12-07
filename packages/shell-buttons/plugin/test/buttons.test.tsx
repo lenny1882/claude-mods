@@ -1,9 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
-import { forTerminal, isBashHint, isShell } from '../hooks/register'
+import { asText, forRun, forTerminal, isBashHint, isShell } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 
+// The engine's code block reaches a mod sealed, as `{ type: "engine" }`; this
+// stands in for it, drawing the source plain, so a test can tell it apart.
 const engine = ($: never, e: { props: Record<string, unknown> }) => {
   const { Text } = ($ as { ui: { resolve: (e: unknown) => { Text: (p: unknown) => unknown } } }).ui.resolve(e)
   return <Text>{String(e.props.source ?? '')}</Text>
@@ -33,6 +35,14 @@ test('Copy takes the command without its ! or $', () => {
   expect(forTerminal('ls -la')).toBe('ls -la')
 })
 
+test('Run joins a command continued with a trailing \\ into one line; Copy keeps its lines', () => {
+  const source = '! git -C /repo \\\n    push --atomic \\\n    origin main v1.2.0\n'
+  expect(forRun(source)).toBe('git -C /repo push --atomic origin main v1.2.0')
+  expect(forTerminal(source)).toBe('git -C /repo \\\n    push --atomic \\\n    origin main v1.2.0')
+  expect(forRun('make \\\r\n  test')).toBe('make test')
+  expect(forRun('echo one\necho two')).toBe('echo one\necho two')
+})
+
 test('bash mode is read off the hint line: a change of wording that names bash or shell', () => {
   expect(isBashHint('! for bash mode · ? for shortcuts', '? for shortcuts')).toBe(true)
   expect(isBashHint('shell mode', '? for shortcuts')).toBe(true)
@@ -45,9 +55,11 @@ test('a closed shell fence is drawn as usual with Copy and Run under it, past th
   const ui = await $.ui.mount(BLOCK('', '! git push origin main') as never)
   const buttons = (await ui.findAll({ type: 'Button' })) as Node[]
   expect(buttons.map(b => b.props.label)).toEqual(['Copy', 'Run'])
-  // Drawn as blue glyphs, not words.
-  const glyphs = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(t => t.props.color === '#5fafff')
+  // Drawn as cyan glyphs, not words, and the code above them cyan too.
+  const texts = (await ui.findAll({ type: 'Text' })) as Node[]
+  for (const t of texts) expect(t.props.color).toBe('cyan')
   // A space either side, so the highlight pads the glyph.
+  const glyphs = texts.filter(t => [' ⧉ ', ' ▶ '].includes((t.children as string[]).join('')))
   expect(glyphs.map(t => (t.children as string[]).join(''))).toEqual([' ⧉ ', ' ▶ '])
   // One cell of padding plus the button's own leading space puts the glyph in column 2.
   const row = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.paddingLeft === 1)
@@ -120,6 +132,24 @@ test('other code, and a fence still streaming, are left to the engine', async ($
   for (const b of [BLOCK('python', 'print(1)'), BLOCK('bash', '', false)]) {
     const ui = await $.ui.mount(b as never)
     expect(await ui.findAll({ type: 'Button' })).toEqual([])
+    for (const t of (await ui.findAll({ type: 'Text' })) as Node[]) expect(t.props.color).toBeUndefined()
     await ui.unmount()
   }
+})
+
+test('the fence source goes into Text with tabs as spaces, no other control characters, no trailing newline', () => {
+  expect(asText('a\n\tb\n')).toBe('a\n    b')
+  expect(asText('x\u0007y\r\n')).toBe('xy')
+  expect(asText('  kept indent\n    deeper')).toBe('  kept indent\n    deeper')
+})
+
+test('the code is drawn by the mod in column 2, past the gutter', async ($, on) => {
+  on('ui.render', engine as never)
+  const ui = await $.ui.mount(BLOCK('bash', 'for f in *; do\n    echo "$f"\ndone\n') as never)
+  const code = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.paddingLeft === 2)
+  expect(code).not.toBeUndefined()
+  const texts = (await ui.findAll({ type: 'Text' })) as Node[]
+  expect(texts[0].props.color).toBe('cyan')
+  expect((texts[0].children as string[]).join('')).toBe('for f in *; do\n    echo "$f"\ndone')
+  await ui.unmount()
 })
