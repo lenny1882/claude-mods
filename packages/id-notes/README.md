@@ -16,7 +16,8 @@ that are each versioned, released and installed on their own.
 ## What you actually see
 
 A moment after a reply finishes, each id in it turns bold, and a row of chips
-appears under the reply, one per id. An id the reply left unexplained has an
+appears under the reply, one per id, with a thin orange line in the gutter
+beside it, as related-items borders its lists. An id the reply left unexplained has an
 orange chip; one it explained has a dim chip. Chips that do not fit
 the terminal's width go onto further lines. Hovering a chip shows a card with
 the id and one line saying what it is, just above that chip's line and starting

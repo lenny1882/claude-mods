@@ -99,6 +99,10 @@ test('many chips wrap onto lines that fit, each card above its own line and insi
     b => b.props.flexDirection === 'row' && b.props.columnGap === 2,
   )
   expect(lines.length).toBeGreaterThan(1)
+  // An orange bar in the gutter beside each chip line.
+  const bars = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(t => textOf(t) === '▕▏')
+  expect(bars.length).toBe(lines.length)
+  for (const b of bars) expect(b.props).toMatchObject({ color: '#ff8700', bold: true })
 
   const seen: string[] = []
   for (const line of lines) {

@@ -78,8 +78,12 @@ export function embolden(text: string, ids: readonly string[]): { text: string; 
   return { text: lines.join('\n'), found }
 }
 
-// The chip row is indented 2 cells under the reply, with 2 cells between chips.
+// The chip row starts 2 cells in, past the gutter, with 2 cells between chips.
 const INDENT = 2
+// The border beside each chip line, in the gutter: ▕ fills the right eighth of
+// the first gutter cell and ▏ the left eighth of the second, so together they
+// are a thin line centred in the two-cell gutter, as related-items draws it.
+const BAR = '▕▏'
 const GAP = 2
 // Narrowest the chips and cards are laid out for, however small the screen.
 const MIN_WIDTH = 12
@@ -201,44 +205,56 @@ export const register: Register = on => {
 
     // The chips are split into lines here, not by flex wrapping, so each card
     // can be placed above its own chip's line. Each card starts at the left
-    // margin and is never wider than the screen.
+    // margin and is never wider than the screen. An orange bar in the gutter
+    // beside each chip line marks the row as id-notes', as related-items
+    // borders its list.
+    const lines = chipLines(found, width)
     return (
       <Box flexDirection="column">
         {drawn}
-        <Box flexDirection="column" marginTop={1} marginLeft={INDENT}>
-          {chipLines(found, width).map(line => (
-            <Box flexDirection="row" columnGap={GAP}>
-              {line.map(id => (
-                <Box flexShrink={0}>
-                  <Text {...chipStyle(id)} hover={{ scope: scope(id), inverse: true }}>
-                    {id}
-                  </Text>
-                </Box>
-              ))}
-              {line.map(id => {
-                const card = cardSize(id, mark.notes[id] ?? '', width)
-                return (
-                  <Box
-                    position="absolute"
-                    top={-card.rows}
-                    left={0}
-                    width={card.columns}
-                    display="none"
-                    hover={{ scope: scope(id), display: 'flex' }}
-                    borderStyle="round"
-                    borderColor={ORANGE}
-                    backgroundColor="black"
-                    paddingX={1}
-                  >
-                    <Text>
-                      <Text {...chipStyle(id)}>{id}</Text>
-                      {`: ${mark.notes[id]}`}
+        <Box flexDirection="row" marginTop={1}>
+          <Box flexDirection="column">
+            {lines.map(() => (
+              <Text bold color={ORANGE}>
+                {BAR}
+              </Text>
+            ))}
+          </Box>
+          <Box flexDirection="column">
+            {lines.map(line => (
+              <Box flexDirection="row" columnGap={GAP}>
+                {line.map(id => (
+                  <Box flexShrink={0}>
+                    <Text {...chipStyle(id)} hover={{ scope: scope(id), inverse: true }}>
+                      {id}
                     </Text>
                   </Box>
-                )
-              })}
-            </Box>
-          ))}
+                ))}
+                {line.map(id => {
+                  const card = cardSize(id, mark.notes[id] ?? '', width)
+                  return (
+                    <Box
+                      position="absolute"
+                      top={-card.rows}
+                      left={0}
+                      width={card.columns}
+                      display="none"
+                      hover={{ scope: scope(id), display: 'flex' }}
+                      borderStyle="round"
+                      borderColor={ORANGE}
+                      backgroundColor="black"
+                      paddingX={1}
+                    >
+                      <Text>
+                        <Text {...chipStyle(id)}>{id}</Text>
+                        {`: ${mark.notes[id]}`}
+                      </Text>
+                    </Box>
+                  )
+                })}
+              </Box>
+            ))}
+          </Box>
         </Box>
       </Box>
     )
