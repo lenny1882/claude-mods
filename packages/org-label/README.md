@@ -15,7 +15,8 @@ that are each versioned, released and installed on their own.
 
 A short bold label sits on the prompt's top rule, at its right end, two
 columns in from the edge as text starts two columns in on the left, with the
-rule stopping one cell short of it on each side. A session name, when one is
+rule stopping one cell short of it on each side and never showing through
+a space inside it. A session name, when one is
 set with `/rename`, is drawn over it. It shows in the fullscreen layout only:
 the label is a float from beside the prompt, which only that layout has.
 
@@ -96,7 +97,8 @@ with `chooseLabel` from the `labels` and `color` options. It draws the label as
 an absolutely placed Box: `anchor="above"` counts up from the row above the
 prompt's top rule, so `bottom={-2}` lands on the rule, and `right={1}` with a
 trailing no-break space ends the text two columns in. Plain spaces in a float
-let the rule show through, so the spaces either side are no-break spaces.
+let the rule show through, so every space in the label, and one either
+side, is drawn as a no-break space.
 Whatever other mods float from the same cell (related-items' count) is kept.
 
 It relies on three things Claude Code could change: a `BesidePrompt` float

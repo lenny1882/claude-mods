@@ -116,6 +116,13 @@ async function readLogin($: any): Promise<Login> {
 // so the rule stops one cell short of the text on each side.
 const NBSP = ' '
 
+/**
+ * The label as drawn: every space a no-break space, and one either side. A
+ * float's plain spaces let the rule show through, inside the label as well
+ * as at its ends, so "One iota" would read "One─iota".
+ */
+export const drawnLabel = (text: string): string => NBSP + text.replace(/ /g, NBSP) + NBSP
+
 // The two-cell gutter Claude Code keeps at each side.
 const GUTTER = 2
 
@@ -140,7 +147,7 @@ export const register: Register = (on, options) => {
         <Box width={0}>
           <Box position="absolute" anchor="above" bottom={-2} right={GUTTER - 1}>
             <Text bold color={label.color}>
-              {NBSP + label.text + NBSP}
+              {drawnLabel(label.text)}
             </Text>
           </Box>
         </Box>

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { chooseLabel, parseLabels } from '../hooks/register'
+import { chooseLabel, drawnLabel, parseLabels } from '../hooks/register'
 
 const MAX = {
   accountId: 'AAA',
@@ -37,4 +37,9 @@ test('with no pair: organisation name on a Team seat, plan name on a personal pl
   expect(chooseLabel(MAX, [], 'c')?.text).toBe('Max')
   expect(chooseLabel({ email: 'x@Example.com' }, [], 'c')?.text).toBe('example.com')
   expect(chooseLabel({}, [], 'c')).toBeUndefined()
+})
+
+test('every space in the drawn label is a no-break space, so the rule never shows through it', () => {
+  expect(drawnLabel('One iota')).toBe('\u00A0One\u00A0iota\u00A0')
+  expect(drawnLabel('Max')).not.toContain(' ')
 })
