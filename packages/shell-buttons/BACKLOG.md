@@ -1,20 +1,21 @@
 # shell-buttons — backlog
 
-- **3.** First release, as 0.1.0.
+- **3.** First release, as 1.0.0-rc1.
 - **4.** Tell Claude to put a command to run in a fenced shell block.
 
 Next item number: 6.
 
 ---
 
-## 3. First release, as 0.1.0
+## 3. First release, as 1.0.0-rc1
 
-**What is open.** The package has never been released: `VERSION` is 0.1.0 and
-there is no `shell-buttons-v*` tag, so it cannot be installed from a release
-tarball. Its mod tests pass on the current code.
+**What is open.** The package has never been released: there is no
+`shell-buttons-v*` tag, so it cannot be installed from a release tarball. Its mod
+tests pass on the current code. It goes out as a pre-release, which an
+install only takes with `./update.sh --pre`.
 
-**Done when.** `/release shell-buttons` has tagged `shell-buttons-v0.1.0` and
-the release workflow has uploaded `shell-buttons.tar.gz`.
+**Done when.** `/release shell-buttons` has tagged `shell-buttons-v1.0.0-rc1` on
+`release/shell-buttons-v1.x` and the release workflow has uploaded `shell-buttons.tar.gz`.
 
 ## 4. Tell Claude to put a command to run in a fenced shell block
 
