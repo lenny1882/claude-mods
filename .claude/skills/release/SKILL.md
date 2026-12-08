@@ -143,3 +143,8 @@ output of each; don't chain them or pipe them through anything that hides it.
 - Check the run's last step reported `versions.txt now lists <pkg> ...` with
   the new version in it. Until it does, installs and update checks still see
   the previous version.
+- For up to about 5 minutes after that, `raw.githubusercontent.com` can still
+  serve the old `versions.txt` from a cache server, so `./update.sh` may report
+  the previous version as the newest. A query string does not get round it:
+  the cache ignores it. To install the new release straight away, name it:
+  `./update.sh --version X.Y.Z`, which reads no `versions.txt`.
