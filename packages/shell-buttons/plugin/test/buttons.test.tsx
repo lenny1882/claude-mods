@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { asText, forRun, forTerminal, isBashHint, isShell } from '../hooks/register'
+import { asText, buttonsFor, codeRows, forRun, forTerminal, isBashHint, wrappedRows } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 
@@ -11,22 +11,55 @@ const engine = ($: never, e: { props: Record<string, unknown> }) => {
   return <Text>{String(e.props.source ?? '')}</Text>
 }
 
-const BLOCK = (language: string, source: string, isClosed = true) => ({
+const BLOCK = (language: string, source: string, isClosed = true, columns = 80) => ({
   plugin: 'shell-buttons',
   component: 'CodeBlock',
-  requestId: `b-${language}-${source.length}`,
+  requestId: `b-${language}-${source.length}-${columns}`,
   props: { language, source, isClosed },
   surface: 'terminal',
+  viewport: { columns, rows: 40, isFullscreen: true },
 })
 
-test('shell fences and bare fences starting with "! " get buttons; other code does not', () => {
-  expect(isShell('bash', 'ls -la')).toBe(true)
-  expect(isShell('console', '$ make')).toBe(true)
-  expect(isShell('', '! git -C /repo push origin main')).toBe(true)
-  expect(isShell('', '\n! ls\n')).toBe(true)
-  expect(isShell('', 'just some text')).toBe(false)
-  expect(isShell('ts', '! notACommand')).toBe(false)
-  expect(isShell('python', 'print(1)')).toBe(false)
+const textOf = (n: unknown): string =>
+  typeof n === 'string' ? n : typeof n === 'object' && n !== null ? ((n as Node).children ?? []).map(textOf).join('') : ''
+
+test('commands get Copy and Run, text to paste gets Copy, code in another language gets nothing', () => {
+  // Shell-tagged, or untagged and starting with !, $, a command word, an assignment or a path.
+  expect(buttonsFor('bash', 'anything at all')).toBe('command')
+  expect(buttonsFor('console', '$ make')).toBe('command')
+  expect(buttonsFor('', '! git -C /repo push origin main')).toBe('command')
+  expect(buttonsFor('', '\ncd /repo && git push origin main\n')).toBe('command')
+  expect(buttonsFor('', 'ssh -t dev-box sudo reboot')).toBe('command')
+  expect(buttonsFor('', 'FAULT=x scripts/setup-test.sh')).toBe('command')
+  expect(buttonsFor('', '/mnt/tools/id-notes/update.sh --pre')).toBe('command')
+  expect(buttonsFor('', '~/bin/thing --flag')).toBe('command')
+  expect(buttonsFor('', 'scripts/ad-user-access-test.sh up && scripts/x.sh')).toBe('command')
+  expect(buttonsFor('', '{ systemctl show sssd.service; } > /tmp/out.log')).toBe('command')
+  expect(buttonsFor('', 'voice-decision-pipeline decisions extract --second')).toBe('command')
+  // Untagged or markdown, not a command: text to paste.
+  expect(buttonsFor('', '## 10. Replace the hook')).toBe('text')
+  expect(buttonsFor('markdown', '**A note.** Some text')).toBe('text')
+  expect(buttonsFor('markdown', '! looks like a command')).toBe('text')
+  expect(buttonsFor('', 'Take your instructions from maestro-drive-02')).toBe('text')
+  // A Claude Code slash command is typed at the prompt, not run in bash.
+  expect(buttonsFor('', '/plugin disable id-notes@id-notes')).toBe('text')
+  expect(buttonsFor('', '/reload-plugins')).toBe('text')
+  // Another language: left to Claude Code; an empty block gets nothing.
+  expect(buttonsFor('python', 'print(1)')).toBeNull()
+  expect(buttonsFor('json', '{"a": 1}')).toBeNull()
+  expect(buttonsFor('ts', '! notACommand')).toBeNull()
+  expect(buttonsFor('', '   \n')).toBeNull()
+})
+
+test('wrapped rows: at spaces where possible, mid-word for a word wider than the row', () => {
+  expect(wrappedRows('', 10)).toBe(1)
+  expect(wrappedRows('0123456789', 10)).toBe(1)
+  expect(wrappedRows('01234567890', 10)).toBe(2)
+  expect(wrappedRows('aaaa bbbb cccc', 10)).toBe(2)
+  expect(wrappedRows('a'.repeat(25), 10)).toBe(3)
+  expect(wrappedRows('日本語日本語', 10)).toBe(2)
+  expect(codeRows('one\n\nthree', 10)).toBe(3)
+  expect(codeRows('aaaa bbbb cccc\nx', 10)).toBe(3)
 })
 
 test('Copy takes the command without its ! or $', () => {
@@ -50,22 +83,56 @@ test('bash mode is read off the hint line: a change of wording that names bash o
   expect(isBashHint('esc to interrupt', '? for shortcuts')).toBe(false)
 })
 
-test('a closed shell fence is drawn as usual with Copy and Run under it, past the gutter', async ($, on) => {
+test('a command block: highlighted code, a cyan bar per row, Copy and Run under it', async ($, on) => {
   on('ui.render', engine as never)
   const ui = await $.ui.mount(BLOCK('', '! git push origin main') as never)
   const buttons = (await ui.findAll({ type: 'Button' })) as Node[]
   expect(buttons.map(b => b.props.label)).toEqual(['Copy', 'Run'])
-  // Drawn as cyan glyphs, not words, and the code above them cyan too.
+  // The code goes to the engine's highlighter, with no colour of the mod's.
+  const code = (await ui.findAll({ type: 'Code' })) as Node[]
+  expect(code.map(c => c.props.source)).toEqual(['! git push origin main'])
+  expect(code[0]?.props.language).toBeUndefined()
+  // A bar for the code's one row and one for the button row, in cyan; the
+  // glyphs cyan, a space either side.
   const texts = (await ui.findAll({ type: 'Text' })) as Node[]
   for (const t of texts) expect(t.props.color).toBe('cyan')
-  // A space either side, so the highlight pads the glyph.
-  const glyphs = texts.filter(t => [' ⧉ ', ' ▶ '].includes((t.children as string[]).join('')))
-  expect(glyphs.map(t => (t.children as string[]).join(''))).toEqual([' ⧉ ', ' ▶ '])
-  // One cell of padding plus the button's own leading space puts the glyph in column 2.
-  const row = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.paddingLeft === 1)
-  expect(row).not.toBeUndefined()
-  expect((await ui.find({ type: 'Text', text: '! git push origin main' })) !== undefined).toBe(true)
+  expect(texts.map(textOf)).toEqual(['▕▏', '▕▏', ' ⧉ ', ' ▶ '])
+  // The code and buttons sit between the gutters: 80 columns less 2 each side.
+  const inner = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.width === 76)
+  expect(inner).not.toBeUndefined()
+  // The bars sit in the reply's gutter: the row is pulled two columns left,
+  // in the flow, with nothing placed absolutely.
+  const boxes = (await ui.findAll({ type: 'Box' })) as Node[]
+  expect(boxes.find(b => b.props.marginLeft === -2)?.props.width).toBe(78)
+  expect(boxes.filter(b => b.props.position === 'absolute')).toEqual([])
   await ui.unmount()
+})
+
+test('the border runs one bar per row, long lines wrapped between the gutters, and one for the buttons', async ($, on) => {
+  on('ui.render', engine as never)
+  // 30 columns: 2 for each gutter, 26 for the code. 'a'*60 takes 3 rows, 'cd x'
+  // one, the buttons one.
+  const ui = await $.ui.mount(BLOCK('bash', 'a'.repeat(60) + '\ncd x\n', true, 30) as never)
+  const bars = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(t => textOf(t) === '▕▏')
+  expect(bars.length).toBe(5)
+  const box = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.width === 26)
+  expect(box).not.toBeUndefined()
+  expect(((await ui.findAll({ type: 'Code' })) as Node[])[0]?.props.language).toBe('bash')
+  await ui.unmount()
+})
+
+test('text to paste gets Copy alone, and Copy takes it whole', async ($, on) => {
+  on('ui.render', engine as never)
+  const copied: string[] = []
+  on('ui.copy', (_, e) => (copied.push((e as { text: string }).text), { value: { isCopied: true } }) as never)
+  const ui = await $.ui.mount(BLOCK('markdown', '! not a command, a heading\n## 10. Next\n') as never)
+  expect(((await ui.findAll({ type: 'Button' })) as Node[]).map(b => b.props.label)).toEqual(['Copy'])
+  await ui.unmount()
+  const paste = await $.ui.mount(BLOCK('', '## 10. Replace the hook\nBody text\n') as never)
+  expect(((await paste.findAll({ type: 'Button' })) as Node[]).map(b => b.props.label)).toEqual(['Copy'])
+  await paste.press({ key: 'copy' })
+  expect(copied).toEqual(['## 10. Replace the hook\nBody text'])
+  await paste.unmount()
 })
 
 const HINT = (hint: string) => ({
@@ -127,29 +194,19 @@ test('any other key cancels Run: nothing is inserted when bash mode comes later'
   for (const u of [normal, ui, bash]) await u.unmount()
 })
 
-test('other code, and a fence still streaming, are left to the engine', async ($, on) => {
+test('code in another language, and a fence still streaming, are left to the engine', async ($, on) => {
   on('ui.render', engine as never)
-  for (const b of [BLOCK('python', 'print(1)'), BLOCK('bash', '', false)]) {
+  for (const b of [BLOCK('python', 'print(1)'), BLOCK('json', '{"a": 1}'), BLOCK('bash', '', false)]) {
     const ui = await $.ui.mount(b as never)
     expect(await ui.findAll({ type: 'Button' })).toEqual([])
+    expect(await ui.findAll({ type: 'Code' })).toEqual([])
     for (const t of (await ui.findAll({ type: 'Text' })) as Node[]) expect(t.props.color).toBeUndefined()
     await ui.unmount()
   }
 })
 
-test('the fence source goes into Text with tabs as spaces, no other control characters, no trailing newline', () => {
+test('the fence source goes to Code with tabs as spaces, no other control characters, no trailing newline', () => {
   expect(asText('a\n\tb\n')).toBe('a\n    b')
   expect(asText('x\u0007y\r\n')).toBe('xy')
   expect(asText('  kept indent\n    deeper')).toBe('  kept indent\n    deeper')
-})
-
-test('the code is drawn by the mod in column 2, past the gutter', async ($, on) => {
-  on('ui.render', engine as never)
-  const ui = await $.ui.mount(BLOCK('bash', 'for f in *; do\n    echo "$f"\ndone\n') as never)
-  const code = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.paddingLeft === 2)
-  expect(code).not.toBeUndefined()
-  const texts = (await ui.findAll({ type: 'Text' })) as Node[]
-  expect(texts[0].props.color).toBe('cyan')
-  expect((texts[0].children as string[]).join('')).toBe('for f in *; do\n    echo "$f"\ndone')
-  await ui.unmount()
 })

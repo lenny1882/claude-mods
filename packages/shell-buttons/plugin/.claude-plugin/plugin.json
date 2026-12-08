@@ -1,5 +1,5 @@
 {
   "name": "shell-buttons",
   "version": "0.0.0",
-  "description": "Copy and Run buttons under the shell commands a reply asks you to run: Copy for your own terminal, Run to put the command in the prompt as a ! command"
+  "description": "Copy and Run buttons under the code blocks a reply gives you to copy or run, marked by a cyan line down the gutter: Copy for any of them, Run for commands"
 }

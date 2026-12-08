@@ -3,7 +3,7 @@
 - **3.** First release, as 0.1.0.
 - **4.** Tell Claude to put a command to run in a fenced shell block.
 
-Next item number: 5.
+Next item number: 6.
 
 ---
 
@@ -18,9 +18,9 @@ the release workflow has uploaded `shell-buttons.tar.gz`.
 
 ## 4. Tell Claude to put a command to run in a fenced shell block
 
-**What is open.** The buttons are drawn only under a fenced shell block. A
-reply that gives a command as inline code in a sentence gets none, and nothing
-in the mod asks Claude to fence its commands; only a rule in the person's own
+**What is open.** The buttons are drawn only under a fenced block. A reply
+that gives a command as inline code in a sentence gets none, and nothing in
+the mod asks Claude to fence its commands; only a rule in the person's own
 CLAUDE.md does.
 
 **The change.** A `prompt.compose` hook adds a short section to the system

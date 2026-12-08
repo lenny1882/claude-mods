@@ -1,37 +1,55 @@
 # shell-buttons
 
-Puts Copy and Run buttons under the shell commands a reply asks you to run.
+Puts Copy and Run buttons under the code blocks a reply gives you to copy or
+run.
 
-A reply often ends with a command to run, such as `! git push …` in a code
-block. Using it means selecting it by hand (the terminal's selection runs past
-the block or catches the fence), pasting it, and for a `!` command typing it
-into the prompt.
+A reply often gives you a command to run (`cd … && git push …`, `! git push …`)
+or text to paste into a file or another session, in a code block. Using it
+means selecting it by hand (the terminal's selection runs past the block or
+catches the fence), pasting it, and for a command to run here typing it into
+the prompt.
 
 Part of [claude-mods](https://github.com/lenny1882/claude-mods), which holds several packages
 that are each versioned, released and installed on their own.
 
 ## What you actually see
 
-Every shell code block in a reply is drawn in cyan, in line with the reply's
-text, with two cyan buttons drawn as glyphs under it. The block loses Claude
-Code's syntax highlighting: Claude Code hands a mod its drawing of a code block
-sealed, so the mod draws the block's source itself. Other code keeps its
-highlighting.
+A block with buttons has a thin cyan line in the reply's gutter, under its
+`●`, beside every row of its code and the row of cyan buttons, drawn as
+glyphs, under it. The code itself is drawn by Claude Code's own highlighter, so a block tagged with a
+language keeps its colours; an untagged block is plain, as Claude Code draws
+it. The code stays between the two-cell gutters at each side; long lines wrap
+there, and the line beside them runs the full height.
 
-- **Copy** (`⧉`, two overlapping squares) puts the command on the clipboard without a leading `! ` or `$ `,
-  ready to paste into your own terminal.
-- **Run** (`▶`) gets the command into the prompt in bash mode. A mod cannot
-  switch the prompt to bash mode (only a typed `!` does, and a filled `!cmd`
-  goes to Claude as text), so Run holds the command and a toast in the top
-  right says `Type ! to run`. Type `!` and the command goes in after it, as
-  one line where the block continues lines with a trailing `\`;
-  press Enter to run it in Claude Code's own `!` shell, outside the sandbox,
-  as your user. Any other key cancels, with a `Run cancelled` toast. A held
-  command is ignored after 60 seconds. Toasts are plain text: none takes a
-  colour.
+- **Copy** (`⧉`, two overlapping squares) puts the block on the clipboard: a
+  command without a leading `! ` or `$ `, ready for your own terminal; any
+  other block whole.
+- **Run** (`▶`), under commands only, gets the command into the prompt in
+  bash mode. A mod cannot switch the prompt to bash mode (only a typed `!`
+  does, and a filled `!cmd` goes to Claude as text), so Run holds the command
+  and a toast in the top right says `Type ! to run`. Type `!` and the command
+  goes in after it, as one line where the block continues lines with a
+  trailing `\`; press Enter to run it in Claude Code's own `!` shell, outside
+  the sandbox, as your user. Any other key cancels, with a `Run cancelled`
+  toast. A held command is ignored after 60 seconds. Toasts are plain text:
+  none takes a colour.
 
-A shell block is one marked `bash`, `sh`, `shell`, `zsh` or `console`, or an
-unmarked block whose first line starts with `! `. Other code is left alone.
+Which blocks:
+
+- **Copy** goes under every untagged block, every shell block (`bash`, `sh`,
+  `shell`, `zsh`, `console`) and every `markdown` block. A block tagged with
+  any other language (`python`, `json`, …) is code to read and is left alone.
+  A Claude Code slash command (`/plugin …`) gets Copy but no Run: it is typed
+  at the prompt, not run in bash.
+  Untagged output or a mock-up gets Copy too: nothing in the block tells it
+  from text to paste.
+- **Run** goes under the commands among them: a shell block, or an untagged
+  block whose first line starts with `!` or `$`, a command word (`cd`, `git`,
+  `ssh`, `mkdir`, …), a `NAME=value` assignment, a path to a program, a `{ … }`
+  or `( … )` group around a command, or a lower-case program name followed by
+  an option. Run cannot tell which machine a command is for: one meant for
+  another terminal gets Run too.
+- **Inline code** in a sentence gets nothing.
 
 The buttons are clicked. The terminal passes a click to a button in the
 transcript only in its fullscreen layout; on the main screen they show but
@@ -86,15 +104,22 @@ from a downloaded tarball as well as a clone — no git needed.
 
 ## How it works
 
-Four hooks in `plugin/hooks/register.tsx`:
+Three hooks in `plugin/hooks/register.tsx`:
 
 - **`ui.render` on `CodeBlock`** (raised on the terminal only), once a fence
-  has closed: draws a shell block's source as cyan `Text` in column 2 (Claude
-  Code's own drawing, from `next(e)`, is a sealed `{ type: "engine" }` node a
-  mod cannot recolour) and adds a row of two plain `Button`s under it, the
-  glyphs in column 2. Copy calls `$.ui.copy`; Run joins `\`-continued lines,
-  holds the command in a module variable and toasts. Other blocks go to
-  Claude Code unchanged.
+  has closed and has something to copy: draws the source with `Code` (the
+  engine's highlighter, with the fence's language) and a row of plain
+  `Button`s under it, beside a column of cyan `▕▏` bars, one per row of code
+  plus one for the buttons. A Box draws a border on all four sides or none, so
+  the left line is that column. The block's own space starts at the reply's
+  text column, so the row holding the bars is pulled two cells left by a
+  negative margin, putting them in the gutter; a Box placed absolutely outside
+  the block would follow the scroll instead. The code gets the terminal's
+  width less both gutters, and the bar count is worked out from each line's
+  length at that width, wrapping at spaces and mid-word for a word wider than
+  the row. Copy calls `$.ui.copy`; Run joins `\`-continued lines, holds the
+  command in a module variable and toasts. Other blocks go to Claude Code
+  unchanged.
 - **`ui.render` on `PromptHint`** reads the hint line under the prompt. Its
   wording changes in bash mode, the only sign of it a mod can see; when it
   changes to one naming bash or shell while a command is held, the hook
