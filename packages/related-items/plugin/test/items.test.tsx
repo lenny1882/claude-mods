@@ -107,18 +107,18 @@ test('a reply is drawn without its lines, then one bordered row per line with st
   )
   expect(listRow?.props.marginLeft).toBeUndefined()
   const labels = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(
-    t => /^ *F\d+\.$/.test(textOf(t)) && t.props.bold === true,
+    t => /^F\d+\. *$/.test(textOf(t)) && t.props.bold === true,
   )
-  // Right-aligned in five columns, as the style writes them.
-  expect(labels.map(textOf)).toEqual([' F21.', ' F22.', 'F460.'])
+  // From column 2, each padded on its right to the widest label.
+  expect(labels.map(textOf)).toEqual(['F21. ', 'F22. ', 'F460.'])
   for (const l of labels) expect(l.props).toMatchObject({ bold: true, color: '#af87ff' })
-  expect(texts.some(t => t.startsWith(' F21. ✓ '))).toBe(true)
+  expect(texts.some(t => t.startsWith('F21.  ✓ '))).toBe(true)
 
   const struck = ((await ui.findAll({ type: 'Text' })) as Node[]).find(
     t => textOf(t) === 'A later one, once the count has climbed.',
   )
   expect(struck?.props.strikethrough).toBe(true)
-  // The dropped item's label is struck too, without the padding before it; the
+  // The dropped item's label is struck too, without the padding after it; the
   // picked and open ones are not.
   const tags = ((await ui.findAll({ type: 'Text' })) as Node[]).filter(
     t => /^F\d+\.$/.test(textOf(t)) && t.props.bold !== true,
@@ -216,21 +216,22 @@ test("picked and dropped rows put their mark where the labels' F sits", async ($
     await ui.unmount()
     return texts
   }
-  // Two-digit numbers: labels are ' F21.', so the F, and the mark, are in the second cell.
+  // Labels start in column 2, so the mark is in the label column's first cell,
+  // and the text after it lines up with the items' texts.
   const two = await draw(['⎸  F21. One.', '⎸  F22. Two.', marks].join('\n'))
-  expect(two).toContain(' ✓    picked F21')
-  expect(two).toContain(' ✗    dropped F22 — gone')
-  // With a three-digit label in the list, the F is in the first cell.
+  expect(two).toContain('✓    picked F21')
+  expect(two).toContain('✗    dropped F22 — gone')
+  // With a three-digit label in the list, the column is one cell wider.
   const three = await draw([REPLY, marks].join('\n'))
   expect(three).toContain('✓     picked F21')
 })
 
-test('/items answers the open items alone, labels right-aligned past the gutter', async ($, on) => {
+test('/items answers the open items alone, past the gutter, labels padded to the widest', async ($, on) => {
   on('state.get', () => ({ value: { value: apply(apply({}, parse(REPLY)), parse('⎸ Picked: F21')), version: 1 } }))
   on('command.run', () => ({ text: '' }) as never)
   const r = (await $.command.run({ command: 'items', args: '' } as never)) as { text: string }
-  // Past the two-cell gutter, labels right-aligned in five cells.
-  expect(r.text).toBe(['   F22. A version that pins the card to the left edge.', '  F460. A later one, once the count has climbed.'].join('\n'))
+  // Past the two-cell gutter, each label padded on its right to the widest.
+  expect(r.text).toBe(['  F22.  A version that pins the card to the left edge.', '  F460. A later one, once the count has climbed.'].join('\n'))
 })
 
 test('/items is drawn as the bordered list alone, with no heading', async ($, on) => {
@@ -246,7 +247,7 @@ test('/items is drawn as the bordered list alone, with no heading', async ($, on
   const texts = (await ui.findAll({ type: 'Text' })) as Node[]
   expect(texts.some(t => textOf(t).includes('Related items'))).toBe(false)
   expect(texts.filter(t => textOf(t) === '▕▏')).toHaveLength(3)
-  expect(texts.map(textOf)).toContain(' F21. The push command for main, the branch and the tag in one line.')
+  expect(texts.map(textOf)).toContain('F21.  The push command for main, the branch and the tag in one line.')
   await ui.unmount()
 })
 
@@ -338,7 +339,7 @@ for (const n of [8, 28, 460]) {
       surface: 'terminal',
     } as never)
     const cells = ((await ui.findAll({ type: 'Text' })) as Node[]).map(textOf)
-    const label = cells.find(c => /^ *F\d+\.$/.test(c)) as string
+    const label = cells.find(c => /^F\d+\. *$/.test(c)) as string
     const marks = cells.filter(c => /^ *[✓✗] *$/.test(c))
     expect(marks).toHaveLength(2)
     for (const m of marks) expect(m.search(/[✓✗]/)).toBe(label.indexOf('F'))

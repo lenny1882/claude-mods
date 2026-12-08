@@ -46,6 +46,10 @@ export type Parsed = {
   dropped: { n: number; why: string }[]
 }
 
+/** The spaces after `F<n>.` that bring it to the width of `F<widest>.`. */
+export const labelPad = (n: number, widest: number): string =>
+  ' '.repeat(Math.max(0, `F${widest}.`.length - `F${n}.`.length))
+
 /** The item, picked and dropped lines of a reply. */
 export function parse(text: string): Parsed {
   const out: Parsed = { items: [], picked: [], dropped: [] }
@@ -221,8 +225,9 @@ export const register: Register = on => {
     next(e),
   )
 
-  // The stored reply: the open items, past the gutter, labels right-aligned as
-  // the styles write them. The terminal draws it with the hook below instead.
+  // The stored reply: the open items, past the gutter, each label padded on
+  // its right to the widest one so the texts line up. The terminal draws it
+  // with the hook below instead.
   on('command.run', { command: 'items' }, async ($, e) => {
     await ensure($)
     // `done F21 F22` marks items picked, `drop F21` dropped: for items a reply
@@ -246,11 +251,12 @@ export const register: Register = on => {
       return { text: (done + none).trim() || 'Name the items to close, as in "done F21 F22".' }
     }
     const open = openItems(await read($, items))
+    const widest = Math.max(0, ...open.map(it => it.n))
     return {
       text:
         open.length === 0
           ? 'No related items are open.'
-          : open.map(it => `${GUTTER}${`F${it.n}.`.padStart(5)} ${it.text}`).join('\n'),
+          : open.map(it => `${GUTTER}F${it.n}.${labelPad(it.n, widest)} ${it.text}`).join('\n'),
     }
   })
 
@@ -267,6 +273,7 @@ export const register: Register = on => {
         </Box>
       )
     }
+    const widest = Math.max(0, ...open.map(it => it.n))
     return (
       <Box flexDirection="row">
         <Box flexDirection="column">
@@ -280,7 +287,7 @@ export const register: Register = on => {
           {open.map(it => (
             <Text wrap="truncate-end">
               <Text bold color={VIOLET}>
-                {`F${it.n}.`.padStart(5)}
+                {`F${it.n}.${labelPad(it.n, widest)}`}
               </Text>{' '}
               {it.text}
             </Text>
@@ -345,14 +352,14 @@ export const register: Register = on => {
     // is a right-eighth block then a left-eighth block (BAR), which meet on the
     // line between the reply's two gutter cells: a thin stripe centred in the
     // gutter, under its bullet, with the labels in line with the reply's text.
-    // A dropped item's label is struck with its text, but not the spaces that
-    // right-align it, so no line runs into the gutter.
-    // A picked or dropped row's mark sits in the label column, under the `F` of
-    // the widest label drawn: labels are right-aligned in five cells. With no
-    // item rows, the picked and dropped numbers set it instead.
+    // Labels start in column 2, with the reply's text, and are padded on their
+    // right to the widest label in the list, so the items' texts line up. A
+    // dropped item's label is struck with its text, but not that padding.
+    // A picked or dropped row's mark sits in the label column, under the `F`s.
+    // With no item rows, the picked and dropped numbers set the width instead.
     const labelled = p.items.length > 0 ? p.items.map(it => it.n) : [...p.picked, ...p.dropped.map(d => d.n)]
     const widest = Math.max(0, ...labelled)
-    const markCell = (mark: string) => (' '.repeat(Math.max(0, 5 - `F${widest}.`.length)) + mark).padEnd(5)
+    const markCell = (mark: string) => mark.padEnd(`F${widest}.`.length)
     const rows = [
       ...p.items.map(({ n, text: t }) => {
         const it = target(all, n)
@@ -361,8 +368,8 @@ export const register: Register = on => {
         return (
           <Text wrap="truncate-end">
             <Text bold color={VIOLET}>
-              {' '.repeat(Math.max(0, 5 - `F${n}.`.length))}
               <Text strikethrough={state === 'dropped'}>{`F${n}.`}</Text>
+              {labelPad(n, widest)}
             </Text>{' '}
             {state === 'picked' ? '✓ ' : ''}
             <Text strikethrough={state === 'dropped'} dimColor={state !== 'open'}>
