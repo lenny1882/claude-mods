@@ -1,0 +1,19 @@
+{
+  "name": "org-label",
+  "version": "0.0.0",
+  "description": "Labels the signed-in Claude login at the right end of the prompt's top rule",
+  "userConfig": {
+    "labels": {
+      "type": "string",
+      "title": "Labels",
+      "description": "Comma-separated key=Label pairs, each optionally ending :#rrggbb for its colour. A key is an account id/organisation id pair, an account id, an email address, an organisation id or an email domain, matched in that order. Example: me@gmail.com=Personal, oneiota.co.uk=Work:#3c6dfb",
+      "default": ""
+    },
+    "color": {
+      "type": "string",
+      "title": "Default colour",
+      "description": "Colour of a label whose pair gives none, and of the automatic label: #rrggbb or a colour name.",
+      "default": "#46a7dd"
+    }
+  }
+}

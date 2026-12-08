@@ -16,6 +16,7 @@ shipped without touching the rest.
 | [`hover-time`](packages/hover-time/) | Shows when each row of the transcript was written (prompts, replies, tool calls with how long they ran, command output), as a dim time on the line above it while the pointer is over it |
 | [`related-items`](packages/related-items/) | Draws the items a reply held back as one bordered list with each item's state, counts the open ones above the prompt, and carries the Stay in step output styles that write them |
 | [`shell-buttons`](packages/shell-buttons/) | Copy and Run buttons under the shell commands a reply asks you to run: Copy for your own terminal, Run to put it in the prompt as a `!` command |
+| [`org-label`](packages/org-label/) | Labels the Claude login a session is signed in to (a label you set, the organisation, the plan or the email domain) at the right end of the prompt's top rule |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
 ## Drawing in the terminal
