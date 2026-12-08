@@ -128,6 +128,11 @@ output of each; don't chain them or pipe them through anything that hides it.
   `release/<pkg>-vX.x`.
 - Confirm, then `git push origin <pkg>-vX.Y.Z`. This is the step that fires
   the release workflow.
+- Releasing several packages at once: push at most three tags in one push.
+  GitHub creates no push event, and so starts no release run, for a push
+  carrying more than three tags; the tags arrive and nothing is published.
+  Tags already pushed that way are deleted on GitHub and pushed again, one
+  per push: `git push origin :refs/tags/<tag> && git push origin <tag>`.
 
 ## 5. Wrap up
 

@@ -30,7 +30,15 @@ same layout, so its rows line up with Claude Code's own:
 - **Text floated right ends two columns in from the right edge**, mirroring
   the gutter on the left: a float's `right` is the gutter's width, not 0.
 - **Only bars and borders sit in the gutter**: a border down a list goes in
-  columns 0–1, centred on the line between them (`▕▏`).
+  columns 0–1, centred on the line between them (`▕▏`), one bar per row (a
+  Box draws a border on all four sides or none). Where a site's own space
+  starts at the reply's text column, as a code block's does, the row holding
+  the bars is pulled two columns left with a negative margin. Never place the
+  bars absolutely outside the site: when the block scrolls part way off, the
+  terminal moves such a Box onto the screen's top row and it follows the
+  scroll.
+- **Check placement on screen, scrolling included.** `claude plugin test`
+  checks the tree a hook returns, not where the terminal draws it.
 - **No padding of the mod's own** above or below a row: spacing comes from
   Claude Code, and a gap that only it can remove is said to be its own.
 
