@@ -49,6 +49,9 @@ Which blocks:
   or `( … )` group around a command, or a lower-case program name followed by
   an option. Run cannot tell which machine a command is for: one meant for
   another terminal gets Run too.
+- **A fence inside a list item**, such as a command under a numbered step,
+  is lifted out of the list to the top level, unindented, and gets its
+  buttons like any other block. The list's numbering carries on after it.
 - **Inline code** in a sentence gets nothing.
 
 The buttons are clicked. The terminal passes a click to a button in the
@@ -104,8 +107,13 @@ from a downloaded tarball as well as a clone — no git needed.
 
 ## How it works
 
-Three hooks in `plugin/hooks/register.tsx`:
+Four hooks in `plugin/hooks/register.tsx`:
 
+- **`ui.render` on `AssistantMessage`** lifts each fence that sits inside a
+  list item to the top level, unindented, with a blank line before and after,
+  and passes the rewritten text on. Claude Code raises `CodeBlock` only for
+  top-level fences, so a command given under a numbered step would otherwise
+  get no buttons. The stored reply is unchanged.
 - **`ui.render` on `CodeBlock`** (raised on the terminal only), once a fence
   has closed and has something to copy: draws the source with `Code` (the
   engine's highlighter, with the fence's language) and a row of plain

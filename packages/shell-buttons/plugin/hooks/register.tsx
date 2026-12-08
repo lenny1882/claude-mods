@@ -10,6 +10,8 @@
 // with another language (`python`, `json`, ...) is code to read and is left to
 // Claude Code. A block is a command when it is shell-tagged, or its first line
 // starts with `!` or `$`, a command word, an environment assignment or a path.
+// Claude Code raises the code-block hook only for top-level fences, so a fence
+// inside a list item is first lifted out of the list (`liftFences`).
 //
 // A block with a button is marked by a cyan border in the reply's gutter, the
 // two columns left of its text under the reply's bullet, one `▕▏` beside each
@@ -191,6 +193,59 @@ export function asText(source: string): string {
     .replace(/\n+$/, '')
 }
 
+/**
+ * The reply's text with every fence that sits inside a list item lifted to the
+ * top level: unindented, with a blank line before and after. Claude Code
+ * raises the code-block hook only for top-level fences, so a command given as
+ * a numbered step would otherwise get no buttons. A numbered list carries on
+ * after the fence from the number its next item gives.
+ */
+export function liftFences(text: string): string {
+  const lines = text.split('\n')
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string
+    const open = /^( +)(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!open) {
+      out.push(line)
+      // A top-level fence is passed on whole, so nothing inside it is lifted.
+      const top = /^(`{3,}|~{3,})/.exec(line)
+      if (top) {
+        const mark = top[1] as string
+        for (i++; i < lines.length; i++) {
+          out.push(lines[i] as string)
+          if ((lines[i] as string).trimEnd() === mark) break
+        }
+      }
+      continue
+    }
+    const start = i
+    const indent = (open[1] as string).length
+    const mark = open[2] as string
+    const body: string[] = [`${mark}${open[3]}`]
+    let closed = false
+    for (i++; i < lines.length; i++) {
+      const l = lines[i] as string
+      const lead = (/^ */.exec(l)?.[0] ?? '').length
+      const bare = l.slice(Math.min(indent, lead))
+      body.push(bare)
+      if (bare.trimEnd() === mark) {
+        closed = true
+        break
+      }
+    }
+    if (!closed) {
+      // An unclosed fence is left as written.
+      out.push(...lines.slice(start))
+      break
+    }
+    if (out.length > 0 && (out[out.length - 1] as string).trim() !== '') out.push('')
+    out.push(...body)
+    if (i + 1 < lines.length && (lines[i + 1] as string).trim() !== '') out.push('')
+  }
+  return out.join('\n')
+}
+
 export const register: Register = on => {
   // The command Run is holding until bash mode, and the hint line's wording.
   let held: { command: string; hintAtClick: string; at: number } | null = null
@@ -215,6 +270,14 @@ export const register: Register = on => {
       $.ui.toast('Run cancelled')
     }
     return result
+  })
+
+  // Fences inside list items are lifted to the top level, so the code-block
+  // hook below is raised for them too.
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (e.props.isSummary) return next(e)
+    const lifted = liftFences(e.props.text)
+    return lifted === e.props.text ? next(e) : next({ ...e, props: { ...e.props, text: lifted } })
   })
 
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {

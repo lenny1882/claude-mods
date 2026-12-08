@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { asText, buttonsFor, codeRows, forRun, forTerminal, isBashHint, wrappedRows } from '../hooks/register'
+import { asText, buttonsFor, codeRows, forRun, forTerminal, isBashHint, liftFences, wrappedRows } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 
@@ -209,4 +209,70 @@ test('the fence source goes to Code with tabs as spaces, no other control charac
   expect(asText('a\n\tb\n')).toBe('a\n    b')
   expect(asText('x\u0007y\r\n')).toBe('xy')
   expect(asText('  kept indent\n    deeper')).toBe('  kept indent\n    deeper')
+})
+
+test('a fence inside a list item is lifted to the top level, unindented, with blank lines round it', () => {
+  const reply = [
+    'Then three commands:',
+    '',
+    '1. **The fail-first run.** It pulls and runs the checks.',
+    '   ```bash',
+    '   ssh -t dev-box "bash -lc \'cd ~/repos && git pull\'"',
+    '   ```',
+    '2. **Install.** It installs Chrome.',
+    '   ```bash',
+    '   ssh -t dev-box "setup.sh --yes"',
+    '     indented further',
+    '   ```',
+    'After.',
+  ].join('\n')
+  expect(liftFences(reply)).toBe(
+    [
+      'Then three commands:',
+      '',
+      '1. **The fail-first run.** It pulls and runs the checks.',
+      '',
+      '```bash',
+      'ssh -t dev-box "bash -lc \'cd ~/repos && git pull\'"',
+      '```',
+      '',
+      '2. **Install.** It installs Chrome.',
+      '',
+      '```bash',
+      'ssh -t dev-box "setup.sh --yes"',
+      '  indented further',
+      '```',
+      '',
+      'After.',
+    ].join('\n'),
+  )
+})
+
+test('top-level fences, text with no fences and an unclosed fence are left as written', () => {
+  const top = ['Run this:', '', '```bash', '  ! git push', '```'].join('\n')
+  expect(liftFences(top)).toBe(top)
+  expect(liftFences('No code here.\n- a list item')).toBe('No code here.\n- a list item')
+  const open = ['1. Step', '   ```bash', '   ls'].join('\n')
+  expect(liftFences(open)).toBe(open)
+})
+
+test('the reply hook passes the lifted text on, and leaves other replies alone', async ($, on) => {
+  const seen: string[] = []
+  on('ui.render', ($, e) => {
+    seen.push(String((e as { props: { text?: string } }).props.text ?? ''))
+    const { Text } = ($ as never as { ui: { resolve: (e: unknown) => { Text: (p: unknown) => unknown } } }).ui.resolve(e)
+    return <Text>x</Text>
+  })
+  const reply = ['1. Step', '   ```bash', '   ls -la', '   ```'].join('\n')
+  for (const text of [reply, 'Plain text.']) {
+    const ui = await $.ui.mount({
+      plugin: 'shell-buttons',
+      component: 'AssistantMessage',
+      requestId: `a-${text.length}`,
+      props: { text, isFirstOfReply: true },
+      surface: 'terminal',
+    } as never)
+    await ui.unmount()
+  }
+  expect(seen).toEqual([['1. Step', '', '```bash', 'ls -la', '```'].join('\n'), 'Plain text.'])
 })
