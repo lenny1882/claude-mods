@@ -188,3 +188,19 @@ test('after a turn, every id is marked; the model is asked only for ids the repl
   expect((await chips('G6')).map(t => t.props.color)).toEqual(['#ff8700', '#ff8700'])
   await ui.unmount()
 })
+
+test('a block another mod re-laid out (a fence lifted out of a list) still finds its reply', async ($, on) => {
+  const stored = ['Then step D-18:', '', '1. Pull first.', '   ```bash', '   git pull', '   ```', '2. Then item 12.'].join('\n')
+  const drawn = ['Then step D-18:', '', '1. Pull first.', '', '```bash', 'git pull', '```', '', '2. Then item 12.'].join('\n')
+  on('state.get', () => ({
+    value: { value: [{ answer: stored, notes: { 'D-18': 'the decision', 'item 12': 'the item' } }], version: 1 },
+  }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>{'text' in e.props ? String(e.props.text) : ''}</Text>
+  })
+  const ui = await $.ui.mount({ ...MESSAGE, requestId: 'lifted', props: { text: drawn, isFirstOfReply: true }, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /Then step/ }))?.text).toContain('**D-18**')
+  expect((await ui.findAll({ type: 'Text', text: 'item 12' })).length).toBeGreaterThan(0)
+  await ui.unmount()
+})

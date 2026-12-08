@@ -98,7 +98,9 @@ Two hooks in `plugin/hooks/register.tsx`:
   effort for one line each, and stores the reply, its notes and its explained
   ids in `$.state`. Subagent turns are skipped.
 - **`ui.render`** on `AssistantMessage` looks up the stored notes for the reply
-  block being drawn. `embolden` rewrites each marked id outside code to
+  block being drawn, matching it with blank lines and leading spaces ignored,
+  since a mod drawing above may have re-laid the block out (shell-buttons
+  lifts a fence out of a list item). `embolden` rewrites each marked id outside code to
   `**id**` and Claude Code draws the block from that text. Under it the hook
   adds one chip per marked id, orange for a bare id and dim for an explained
   one, each with a hover group that reveals its card. `chipLines` splits the chips into lines that fit `e.viewport.columns`,

@@ -36,6 +36,17 @@ const idPattern = (ids: readonly string[]) =>
 const keyOf = (ids: readonly string[], text: string) =>
   ids.find(id => id.toLowerCase() === text.toLowerCase().replace(/\s+/g, ' '))
 
+// Text with blank lines dropped and each line's leading spaces taken off. A
+// mod drawing above this one may rewrite a reply's layout (shell-buttons lifts
+// a fence out of a list item, unindented, with blank lines round it), so the
+// drawn block is matched to its stored reply in this form.
+export const flat = (s: string): string =>
+  s
+    .split('\n')
+    .map(l => l.trimStart())
+    .filter(l => l !== '')
+    .join('\n')
+
 // A short stable tag for a block of text, to keep hover groups apart.
 const hash = (s: string) => {
   let h = 0
@@ -185,7 +196,7 @@ export const register: Register = on => {
     if (block === '') return next(e)
 
     const all = await read($, marks)
-    const mark = [...all].reverse().find(m => m.answer.includes(block))
+    const mark = [...all].reverse().find(m => flat(m.answer).includes(flat(block)))
     if (!mark) return next(e)
     const ids = Object.keys(mark.notes)
     if (ids.length === 0) return next(e)
