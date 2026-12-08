@@ -26,6 +26,8 @@ same layout, so its rows line up with Claude Code's own:
 - **Text starts in column 2**, past the two-cell gutter where Claude Code puts
   a reply's `●` or the prompt's mark. That covers headings, labels, counts,
   stamps, command output and any plain text a mod returns as a reply.
+- **Text floated right ends two columns in from the right edge**, mirroring
+  the gutter on the left: a float's `right` is the gutter's width, not 0.
 - **Only bars and borders sit in the gutter**: a border down a list goes in
   columns 0–1, centred on the line between them (`▕▏`).
 - **No padding of the mod's own** above or below a row: spacing comes from

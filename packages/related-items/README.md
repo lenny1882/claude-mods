@@ -21,7 +21,8 @@ that are each versioned, released and installed on their own.
   through). An item folded into an older one shows `= F21`.
 - **Against the prompt bar**, a bold violet `Related items: 4` while any are
   open, and nothing when none are. In the fullscreen layout it sits on the row
-  directly above the bar, flush right: a float from beside the prompt, which
+  directly above the bar, at the right, two columns in from the edge, as the
+  text starts two columns in on the left: a float from beside the prompt, which
   reaches only part of the way in from the right, so it cannot sit on the left.
   On the main screen it is in the band above the prompt instead, in line with
   the text, with Claude Code's blank row under it.

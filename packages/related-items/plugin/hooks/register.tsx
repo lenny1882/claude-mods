@@ -291,18 +291,20 @@ export const register: Register = on => {
   })
 
   // In the fullscreen layout the count floats on the row directly against the
-  // prompt bar, flush right, from a width-0 cell beside the prompt. `anchor`
-  // counts up from a line clear of the prompt, one row above its bar, so
-  // `bottom: -1` brings it down onto the row against the bar. A float reaches
-  // only `floatColumns` in from the right, at most 40 columns whatever the
-  // terminal's width, so on a wider terminal the left side is out of reach.
+  // prompt bar, at its right end, from a width-0 cell beside the prompt. Its
+  // right edge is inset by the gutter's width, as text starts past the gutter
+  // on the left. `anchor` counts up from a line clear of the prompt, one row
+  // above its bar, so `bottom: -1` brings it down onto the row against the
+  // bar. A float reaches only `floatColumns` in from the right, at most 40
+  // columns whatever the terminal's width, so on a wider terminal the left
+  // side is out of reach.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const count = openItems(await read($, items)).length
     if (count === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box width={0}>
-        <Box position="absolute" anchor="above" bottom={-1} right={0}>
+        <Box position="absolute" anchor="above" bottom={-1} right={GUTTER.length}>
           <Text bold color={VIOLET}>
             Related items: {count}
           </Text>

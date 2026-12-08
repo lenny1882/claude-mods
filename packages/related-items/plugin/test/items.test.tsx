@@ -144,7 +144,7 @@ test('a reply with no list is left to the engine', async ($, on) => {
   await ui.unmount()
 })
 
-test('in the fullscreen layout the count floats flush right on the row against the prompt bar', async ($, on) => {
+test('in the fullscreen layout the count floats at the right, inset by the gutter, on the row against the prompt bar', async ($, on) => {
   on('ui.render', ($, e) => {
     const { Box } = ($ as never as { ui: { resolve: (e: unknown) => { Box: (p: unknown) => unknown } } }).ui.resolve(e)
     return <Box />
@@ -158,7 +158,7 @@ test('in the fullscreen layout the count floats flush right on the row against t
     viewport: { columns: 105, rows: 40, isFullscreen: true },
   } as never)
   const float = ((await ui.findAll({ type: 'Box' })) as Node[]).find(b => b.props.position === 'absolute')
-  expect(float?.props).toMatchObject({ anchor: 'above', bottom: -1, right: 0 })
+  expect(float?.props).toMatchObject({ anchor: 'above', bottom: -1, right: 2 })
   expect(textOf(float)).toBe('Related items: 3')
   await ui.unmount()
 })
