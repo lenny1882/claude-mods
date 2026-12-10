@@ -23,32 +23,44 @@ Next item number: 6.
 
 ## 3. Keep the notifications shown while Claude Code starts
 
-**What.** A log of every notification raised at startup (for example the GSD
-notice that never reaches the session text), viewable later from a slash
-command or panel, so they aren't lost when they scroll or time out.
+**What.** A log of every notice raised at startup and during the session (for
+example the GSD notices, which reach only the model's context and the ctrl+o
+transcript), viewable later from a slash command or pane, so none are lost
+when they scroll or time out. Claude Code's upsells are left out of the log
+and are not shown at all.
 
-**Research (2026-12-04, Claude Code 2.1.336 mod API).**
-- *Load order.* A mod hooks `session.start` and `classic.SessionStart`, so it
-  is in place for startup; whether every startup notice comes after the
-  modules load needs the test below.
-- *What a mod can hear:*
-  - `session.append` with door `notice` (system notices the transcript shows)
-    and `hook-context` (a settings hook's context), with the row's `origin`
-    naming the settings hook or plugin that caused it.
-  - `classic.SessionStart`: a mod can `await next(e)` to see the result of
-    every settings SessionStart hook beneath it, but the result carries
-    `additionalContext`, `initialUserMessage` and `sessionTitle`, not a
-    hook's `systemMessage`.
-  - `InfoNotice` `ui.render` site: every info notice row as it is drawn.
-  - `ui.toast`, `ui.notify` and `classic.Notification`: toasts and native
-    notifications raised by plugins and the engine's notify path.
-- *Gap.* The engine's own lines on the footer notification bar (update
-  notices, MCP failures and the like) are not an event a mod hears; only
-  other plugins' `$.ui.toast` calls are. If the GSD notice is one of those
-  engine lines, or a hook's `systemMessage` shown only as a toast, it may not
-  be catchable.
-- *Next step.* Find out how GSD raises its notice (a SessionStart hook's
-  `systemMessage`, stderr, a toast), then build a logging mod that records
-  every event above to `$.store` and see which one catches it.
-- *Verdict.* Partly feasible: transcript notices, hook context and plugin
-  toasts yes; engine footer notifications unconfirmed.
+**Research (2026-12-10, Claude Code 2.1.341 mod API).**
+- *How GSD raises its notices.* Its plugin has five SessionStart command
+  hooks. The Buildomator notice is plain stdout of `gsd-tools.cjs hook
+  session-start`; the stale-cache notice is JSON `additionalContext` from
+  `gsd-staleness-reminder.js`; the bm auto-enable notice and the "plugin path
+  stale" warning go to stderr. None is a toast or a footer-bar line.
+- *The transcript keeps them.* Every hook run is a `hook_success` attachment
+  row with `hookName`, `command`, `stdout`, `stderr` and `exitCode`;
+  `additionalContext` is a `hook_additional_context` row; MCP servers that
+  failed to connect are the `failedMcpServers` field of a
+  `deferred_tools_delta` row. A mod reads the file from
+  `$.session.info().transcriptPath`, as related-items rebuilds its items, so
+  load order does not matter: the rows are there whether or not the mod was
+  loaded when they were raised.
+- *Caught in full:*
+  - hook output of every settings and plugin hook, at startup and later: the
+    transcript rows above, and live through `session.append` on the
+    `attachment` and `hook-context` doors;
+  - MCP connection failures: the transcript row above;
+  - notices the transcript shows: `session.append` on the `notice` door;
+  - other plugins' toasts and notifications: `ui.toast`, `ui.notify` and
+    `classic.Notification`;
+  - the dim lines under the logo (model source, settings hints): the
+    `InfoNotice` site of `ui.render`, which carries their text.
+- *Caught by id only.* Claude Code's own hints on the notification line raise
+  `ui.offer` before they show, with `kind: 'hint'` and an `id`
+  (`stash-hint`) but not their words. The log records the id.
+- *Upsells.* `ui.offer` with `kind: 'upsell'`: the mod answers
+  `{ isShown: false }`, so none shows, and logs nothing for them.
+- *Not catchable.* Claude Code's own footer-bar lines (update notices and the
+  text of its own toasts) are no event a mod hears and are not kept in the
+  transcript. Without `claude --debug` no debug log is written either.
+- *Verdict.* Feasible for everything a hook, an MCP server or a plugin raises,
+  and for the logo's dim lines; Claude Code's hints by id; its own footer
+  lines not at all.
