@@ -379,24 +379,28 @@ test('a Dropped line may put a full stop after the number', () => {
   expect(parse('⎸ Dropped: F3 — gone').dropped).toEqual([{ n: 3, why: 'gone' }])
 })
 
-for (const n of [8, 28, 460]) {
-  test(`with F${n} the widest label, the picked and dropped marks sit under its F`, async ($, on) => {
-    on('ui.render', engine as never)
-    const reply = [`⎸${`F${n}.`.padStart(5)} The item.  `, `⎸ Picked: F${n} — committed as 732ff28`, '⎸ Dropped: F1. Gone.'].join('\n')
-    on('state.get', () => ({ value: { value: apply({}, parse(reply)), version: 1 } }))
-    const ui = await $.ui.mount({
-      plugin: 'related-items',
-      component: 'AssistantMessage',
-      requestId: `w${n}`,
-      props: { text: reply, isFirstOfReply: true },
-      surface: 'terminal',
-    } as never)
-    const cells = ((await ui.findAll({ type: 'Text' })) as Node[]).map(textOf)
-    const label = cells.find(c => /^F\d+\. *$/.test(c)) as string
-    const marks = cells.filter(c => /^ *[✓✗] *$/.test(c))
-    expect(marks).toHaveLength(2)
-    for (const m of marks) expect(m.search(/[✓✗]/)).toBe(label.indexOf('F'))
-    expect(cells.some(c => c.includes('F28') && n !== 28)).toBe(false)
-    await ui.unmount()
-  })
+// One test per width, each a top-level `test(`: test/run-tests.sh counts those
+// lines to check every test ran.
+const widestLabel = (n: number) => async ($: Parameters<Parameters<typeof test>[1]>[0], on: Parameters<Parameters<typeof test>[1]>[1]) => {
+  on('ui.render', engine as never)
+  const reply = [`⎸${`F${n}.`.padStart(5)} The item.  `, `⎸ Picked: F${n} — committed as 732ff28`, '⎸ Dropped: F1. Gone.'].join('\n')
+  on('state.get', () => ({ value: { value: apply({}, parse(reply)), version: 1 } }))
+  const ui = await $.ui.mount({
+    plugin: 'related-items',
+    component: 'AssistantMessage',
+    requestId: `w${n}`,
+    props: { text: reply, isFirstOfReply: true },
+    surface: 'terminal',
+  } as never)
+  const cells = ((await ui.findAll({ type: 'Text' })) as Node[]).map(textOf)
+  const label = cells.find(c => /^F\d+\. *$/.test(c)) as string
+  const marks = cells.filter(c => /^ *[✓✗] *$/.test(c))
+  expect(marks).toHaveLength(2)
+  for (const m of marks) expect(m.search(/[✓✗]/)).toBe(label.indexOf('F'))
+  expect(cells.some(c => c.includes('F28') && n !== 28)).toBe(false)
+  await ui.unmount()
 }
+
+test('with F8 the widest label, the picked and dropped marks sit under its F', widestLabel(8))
+test('with F28 the widest label, the picked and dropped marks sit under its F', widestLabel(28))
+test('with F460 the widest label, the picked and dropped marks sit under its F', widestLabel(460))
