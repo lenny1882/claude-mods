@@ -39,6 +39,9 @@
 // A draw hook may not write the mod's state, so the held command is a module
 // variable, which the press handler, the hint-line hook and `prompt.edit` share.
 //
+// Copy says how it went in a toast: "Copied!", or "Copy failed" when Claude
+// Code reports the clipboard was not written.
+//
 // The buttons are clicked: in the terminal a click reaches a Button in the
 // transcript only in the fullscreen layout, which is where this is used.
 import type { Register } from 'claude-code'
@@ -308,7 +311,15 @@ export const register: Register = on => {
         <Box flexDirection="column" width={width}>
           <Code source={text} language={language === '' ? undefined : language} />
           <Box flexDirection="row" columnGap={1}>
-            <Button key="copy" label="Copy" plain onPress={press => $.ui.copy({ text: copied, surface: press.surface })}>
+            <Button
+              key="copy"
+              label="Copy"
+              plain
+              onPress={async press => {
+                const result = await $.ui.copy({ text: copied, surface: press.surface })
+                $.ui.toast(result?.isCopied ? 'Copied!' : 'Copy failed')
+              }}
+            >
               <Text color={CYAN}>{COPY}</Text>
             </Button>
             {kind === 'command' ? (

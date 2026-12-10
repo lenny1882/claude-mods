@@ -135,6 +135,17 @@ test('text to paste gets Copy alone, and Copy takes it whole', async ($, on) => 
   await paste.unmount()
 })
 
+test('Copy says "Copy failed" when the clipboard was not written', async ($, on) => {
+  on('ui.render', engine as never)
+  const toasts: string[] = []
+  on('ui.copy', () => ({ value: { isCopied: false } }) as never)
+  on('ui.toast', (_, e) => (toasts.push(String((e as { text?: string }).text)), { value: undefined }) as never)
+  const ui = await $.ui.mount(BLOCK('', '! git push origin main') as never)
+  await ui.press({ key: 'copy' })
+  expect(toasts).toEqual(['Copy failed'])
+  await ui.unmount()
+})
+
 const HINT = (hint: string) => ({
   plugin: 'shell-buttons',
   component: 'PromptHint',
@@ -161,6 +172,8 @@ test('Copy copies the terminal form; Run asks for !, then inserts the bare comma
   const ui = await $.ui.mount(BLOCK('', '! git push origin main') as never)
   await ui.press({ key: 'copy' })
   expect(copied).toEqual(['git push origin main'])
+  expect(toasts).toEqual(['Copied!'])
+  toasts.length = 0
 
   await ui.press({ key: 'run' })
   expect(toasts).toEqual(['Type ! to run'])
