@@ -11,6 +11,9 @@ declare module 'claude-code' {
       items: Items
       // Whether the items were rebuilt from the transcript for this session.
       rebuilt: boolean
+      // The numbers the last reply offered: the next prompt is told only
+      // those still open.
+      last: number[]
     }
   }
 }

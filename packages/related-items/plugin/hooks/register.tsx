@@ -5,7 +5,9 @@
 // a new number and is counted twice. This mod reads those lines, draws them as
 // one list with a left border and each item's state, counts the open ones in a
 // band above the prompt, lists them with /items, and tells the model each turn
-// which are open, so it re-offers them under their old numbers.
+// which items the last reply offered are still open, so it re-offers them
+// under their old numbers. An item a reply does not offer again leaves that
+// list, as it leaves the styles' own lists; /items still shows it.
 //
 // The styles live in this plugin (output-styles/), so the format and this
 // parser change together. Besides the items they write two kinds of line the
@@ -21,6 +23,7 @@ import type { Item, Items } from '../types'
 
 const items = atom({ plugin: 'related-items', key: 'items' } as const, {} as Items)
 const rebuilt = atom({ plugin: 'related-items', key: 'rebuilt' } as const, false)
+const last = atom({ plugin: 'related-items', key: 'last' } as const, [] as number[])
 
 const VIOLET = '#af87ff'
 // The list's border, one per row: ▕ fills the right eighth of the first gutter
@@ -129,9 +132,9 @@ export function apply(all: Items, p: Parsed): Items {
   return next
 }
 
-/** Every reply's lines in a transcript's JSONL, applied in order. */
-export function fromTranscript(jsonl: string): Items {
-  let all: Items = {}
+/** The replies' text blocks in a transcript's JSONL, in order; subagents' left out. */
+function replyTexts(jsonl: string): string[] {
+  const out: string[] = []
   for (const line of jsonl.split('\n')) {
     if (line.trim() === '') continue
     let row: { type?: unknown; isSidechain?: unknown; message?: { content?: unknown } }
@@ -142,10 +145,21 @@ export function fromTranscript(jsonl: string): Items {
     }
     if (row.type !== 'assistant' || row.isSidechain === true || !Array.isArray(row.message?.content)) continue
     for (const b of row.message.content as { type?: unknown; text?: unknown }[]) {
-      if (b?.type === 'text' && typeof b.text === 'string') all = apply(all, parse(b.text))
+      if (b?.type === 'text' && typeof b.text === 'string') out.push(b.text)
     }
   }
-  return all
+  return out
+}
+
+/** Every reply's lines in a transcript's JSONL, applied in order. */
+export function fromTranscript(jsonl: string): Items {
+  return replyTexts(jsonl).reduce((all, text) => apply(all, parse(text)), {} as Items)
+}
+
+/** The numbers the transcript's last reply offered. */
+export function lastFromTranscript(jsonl: string): number[] {
+  const texts = replyTexts(jsonl)
+  return texts.length === 0 ? [] : parse(texts[texts.length - 1] as string).items.map(i => i.n)
 }
 
 /**
@@ -159,9 +173,14 @@ export function parseArgs(args: string): { action: 'picked' | 'dropped'; ns: num
   return { action: (m[1] as string).toLowerCase() === 'done' ? 'picked' : 'dropped', ns }
 }
 
-/** What the model is told with each prompt. */
-export function openList(all: Items): string {
-  const open = openItems(all)
+/**
+ * What the model is told with each prompt: the items the last reply offered
+ * (`offered`, a folded number standing for the item it was folded into) that
+ * are still open. An item the last reply did not offer is left out.
+ */
+export function openList(all: Items, offered: number[]): string {
+  const ns = new Set(offered.map(n => (target(all, n) ?? all[String(n)])?.n))
+  const open = openItems(all).filter(it => ns.has(it.n))
   return open.length === 0
     ? ''
     : 'Related items still open (re-offer one that still applies under its own number; mark acted-on ones ' +
@@ -187,7 +206,10 @@ async function ensure($: EngineInterface): Promise<void> {
     const jsonl = transcriptPath === '' ? '' : await $.fs.read(transcriptPath).catch(() => '')
     if (typeof jsonl === 'string' && jsonl !== '') {
       const all = fromTranscript(jsonl)
-      if (Object.keys(all).length > 0) await update($, items, a => (Object.keys(a).length > 0 ? a : all))
+      if (Object.keys(all).length > 0) {
+        await update($, items, a => (Object.keys(a).length > 0 ? a : all))
+        await update($, last, () => lastFromTranscript(jsonl))
+      }
     }
   } catch {
     // The items start from this reply on.
@@ -211,6 +233,9 @@ export const register: Register = on => {
       await ensure($)
       const p = parse(e.answer)
       if (p.items.length + p.picked.length + p.dropped.length > 0) await update($, items, all => apply(all, p))
+      // Every answer sets what the next prompt is told, a reply with no list
+      // included: what it did not offer again drops out.
+      await update($, last, () => p.items.map(i => i.n))
     }
     return result
   })
@@ -218,7 +243,7 @@ export const register: Register = on => {
   on('classic.UserPromptSubmit', async ($, e, next) => {
     const result = await next(e)
     await ensure($)
-    const text = openList(await read($, items))
+    const text = openList(await read($, items), await read($, last))
     return text === '' ? result : { ...result, additionalContext: [...(result.additionalContext ?? []), text] }
   }).catch(($, e, next) =>
     // A failure here must never stop a prompt; at worst the list is not sent.

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { apply, fromTranscript, likeness, openItems, openList, parse, parseArgs, strip } from '../hooks/register'
+import { apply, fromTranscript, lastFromTranscript, likeness, openItems, openList, parse, parseArgs, strip } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 const textOf = (n: unknown): string =>
@@ -75,12 +75,33 @@ test("a transcript's replies rebuild the items in order; subagents' are left out
   expect(all['99']).toBeUndefined()
 })
 
-test('the open list told to the model names each open item with its number', () => {
+test('the open list told to the model names each open item the last reply offered, with its number', () => {
   const all = apply(apply({}, parse(REPLY)), parse('⎸ Picked: F21'))
-  const t = openList(all)
+  const t = openList(all, [21, 22, 460])
   expect(t).toContain('F22. A version that pins the card to the left edge.')
   expect(t).not.toContain('F21.')
-  expect(openList({})).toBe('')
+  expect(openList({}, [])).toBe('')
+})
+
+test('an open item the last reply did not offer is not told to the model', () => {
+  const all = apply({}, parse(REPLY))
+  const t = openList(all, [22])
+  expect(t).toContain('F22.')
+  expect(t).not.toContain('F21.')
+  expect(t).not.toContain('F460.')
+  expect(openList(all, [])).toBe('')
+  expect(openItems(all).map(it => it.n)).toEqual([21, 22, 460])
+})
+
+test('a re-offer folded into an open item tells the model the older number', () => {
+  const all = apply(apply({}, parse(REPLY)), parse('⎸ F30. A version that pins the card to the left edge, again.'))
+  expect(openList(all, [30])).toContain('F22. A version that pins the card')
+})
+
+test("the transcript's last reply gives the numbers it offered", () => {
+  const row = (text: string) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
+  expect(lastFromTranscript([row(REPLY), row('⎸ F22. Again.')].join('\n'))).toEqual([22])
+  expect(lastFromTranscript([row(REPLY), row('Done.')].join('\n'))).toEqual([])
 })
 
 test('a reply is drawn without its lines, then one bordered row per line with state marks', async ($, on) => {
@@ -200,6 +221,36 @@ test('after a turn the reply\'s items are kept, and each prompt carries the open
   expect(r.additionalContext?.[0]).toContain('F21. The push command for main')
 })
 
+test('a reply that does not offer an item again drops it from what the next prompt carries', async ($, on) => {
+  on('turn.complete', (_, e) => ({ text: (e as { answer: string }).answer, reason: 'answer' }) as never)
+  on('session.info', () => ({ value: { transcriptPath: '' } as never }))
+  on('classic.UserPromptSubmit', () => ({}) as never)
+  await $.turn.complete({ answer: REPLY, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  await $.turn.complete({
+    answer: 'Answered.\n\n⎸ F22. A version that pins the card to the left edge.  ',
+    durationMs: 1,
+    isAborted: false,
+    turnId: 't2',
+    reason: 'answer',
+  } as never)
+  let r: { additionalContext?: string[] } = {}
+  for (let k = 0; k < 50; k++) {
+    r = (await $.classic.UserPromptSubmit({ prompt: 'next?' } as never)) as never
+    if (r.additionalContext?.[0]?.includes('F22.') && !r.additionalContext[0].includes('F21.')) break
+    await new Promise(res => setTimeout(res, 5))
+  }
+  expect(r.additionalContext?.[0]).toContain('F22.')
+  expect(r.additionalContext?.[0]).not.toContain('F21.')
+  expect(r.additionalContext?.[0]).not.toContain('F460.')
+  await $.turn.complete({ answer: 'Done.', durationMs: 1, isAborted: false, turnId: 't3', reason: 'answer' } as never)
+  for (let k = 0; k < 50; k++) {
+    r = (await $.classic.UserPromptSubmit({ prompt: 'next?' } as never)) as never
+    if (!r.additionalContext?.length) break
+    await new Promise(res => setTimeout(res, 5))
+  }
+  expect(r.additionalContext ?? []).toEqual([])
+})
+
 test("picked and dropped rows put their mark where the labels' F sits", async ($, on) => {
   on('ui.render', engine as never)
   const marks = '⎸ Picked: F21\n⎸ Dropped: F22 — gone'
@@ -291,7 +342,9 @@ test('/items done closes items by hand, and says which numbers it does not know'
 test('a mod loaded mid-session rebuilds the items from the transcript on the first prompt', async ($, on) => {
   const row = (text: string) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })
   on('session.info', () => ({ value: { transcriptPath: '/t/session.jsonl' } as never }))
-  on('fs.read', () => ({ value: [row(REPLY), row('⎸ Picked: F21')].join('\n') as never }))
+  on('fs.read', () => ({
+    value: [row(REPLY), row('⎸ F22. A version that pins the card to the left edge.  \n⎸ Picked: F21')].join('\n') as never,
+  }))
   on('classic.UserPromptSubmit', () => ({}) as never)
   // No session.start: the mod was loaded after it.
   const r = (await $.classic.UserPromptSubmit({ prompt: 'next?' } as never)) as { additionalContext?: string[] }

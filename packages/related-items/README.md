@@ -41,9 +41,12 @@ that are each versioned, released and installed on their own.
 
 An item leaves the open list when it is picked (named in a message that asks
 for it to be done, and acted on) or dropped; one only asked about stays open.
-With each prompt Claude is told which items are open, so it re-offers one
-under its old number; a re-offer under a new number whose text mostly matches
-an open item is folded into it anyway.
+With each prompt Claude is told which of the items the last reply offered are
+still open, so it re-offers one under its old number; a re-offer under a new
+number whose text mostly matches an open item is folded into it anyway. An
+item a reply does not offer again is not passed on to the next prompt, as the
+styles' own lists let an item lapse; it stays open in the band and in
+`/items`.
 
 Only the CLI is covered. The model still sees the raw lines (ctrl+o shows
 them); they are removed only where the reply is drawn.
@@ -111,7 +114,8 @@ One hooks module, `plugin/hooks/register.tsx`, and the two styles in
   on the first prompt, command or finished turn; a failed rebuild only means
   the items start from the next reply.
 - **`classic.UserPromptSubmit`** adds the open list to each prompt as
-  `additionalContext`. Not a `prompt.compose` section: a changed section is
+  `additionalContext`: the items the last reply offered that are still open
+  (`openList`), from the numbers `turn.complete` keeps for every answer. Not a `prompt.compose` section: a changed section is
   not sent while a thread's recorded prompt stands, so it would go stale. A
   failure passes the prompt on untouched.
 - **`ui.render`** on `AssistantMessage` passes Claude Code the reply's text

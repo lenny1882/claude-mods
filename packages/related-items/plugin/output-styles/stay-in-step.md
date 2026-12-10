@@ -87,8 +87,9 @@ picked by number rather than described.
 ### Open items, picked and dropped
 
 The `related-items` mod draws these lists and keeps the ones still open
-across the session. With each prompt it gives you the open items, number and
-text, under "Related items still open".
+across the session. With each prompt it gives you the items your last reply
+offered that are still open, number and text, under "Related items still
+open". An item you do not offer again drops out of that list.
 
 - Re-offer an open item that still applies under its existing number, never a
   new one: `⎸ F21. …` again. An item that was picked or dropped is not
