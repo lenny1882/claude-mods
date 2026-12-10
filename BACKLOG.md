@@ -43,8 +43,11 @@ directly, in a session started any way.
 **Specification (Claude Code 2.1.341 mod API).**
 - *Colour.* At `session.start`, claim the folder's colour in `$.store` (`set`
   and `delete` with `{ ifVersion }`; `ifVersion: 0` claims an unset key), then
-  `$.theme.set` `promptBorder`. At `session.end`, release it when the folder's
-  last session ends. `$.store` is a file under
+  set the prompt bar with `$.command.run({ command: 'color', args })`, Claude
+  Code's own `/color`, which takes its eight colour names alone. Not
+  `$.theme.set`: the terminal draws no theme. `$.command.run` rejects inside a
+  hook the session's start waits on, so the call is not awaited there. At
+  `session.end`, release the colour when the folder's last session ends. `$.store` is a file under
   `<config dir>/plugins/store/`, so each login with its own
   `CLAUDE_CONFIG_DIR` has its own colours. The store file's name includes the
   mod's source, so changing how the mod is installed starts an empty registry.
