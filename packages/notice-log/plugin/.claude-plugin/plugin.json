@@ -1,0 +1,6 @@
+{
+  "name": "notice-log",
+  "version": "0.0.0",
+  "description": "Shows what SessionStart hooks print, which Claude Code hides, as rows at the start of the conversation with a red gutter border; declines Claude Code's upsells",
+  "types": "./types/index.d.ts"
+}

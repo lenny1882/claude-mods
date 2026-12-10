@@ -17,6 +17,7 @@ shipped without touching the rest.
 | [`related-items`](packages/related-items/) | Draws the items a reply held back as one bordered list with each item's state, counts the open ones above the prompt, and carries the Stay in step output styles that write them |
 | [`shell-buttons`](packages/shell-buttons/) | Copy and Run buttons under the shell commands a reply asks you to run: Copy for your own terminal, Run to put it in the prompt as a `!` command |
 | [`org-label`](packages/org-label/) | Labels the Claude login a session is signed in to (a label you set, the organisation, the plan or the email domain) at the right end of the prompt's top rule |
+| [`notice-log`](packages/notice-log/) | Shows what SessionStart hooks print, which Claude Code hides, as rows at the start of the conversation with a red gutter border; declines Claude Code's upsells |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
 ## Drawing in the terminal

@@ -1,0 +1,7 @@
+kit=1.6.0
+name=notice-log
+kind=mod
+slug=lenny1882/claude-mods
+monorepo=1
+release=1
+payload=plugin lib
