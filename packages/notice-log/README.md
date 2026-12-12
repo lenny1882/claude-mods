@@ -16,8 +16,8 @@ that are each versioned, released and installed on their own.
 
 - **At the start of the conversation**, one row per notice a SessionStart hook
   printed: its text from column 2, a thin red line beside it in the gutter.
-  The rows come before your first prompt; where the hooks are slow to write
-  theirs, they come with it. The model never reads them.
+  Each row is added as its hook finishes, so it shows before your first
+  prompt. The model never reads them.
 - **A notice is shown once.** Two copies of one plugin (GSD's `gsd` and `bm`)
   print the same text, and a resumed session does not show the notices again.
 - **Upsells** (Claude Code suggesting a feature or a model to try) do not show.
@@ -77,17 +77,28 @@ from a downloaded tarball as well as a clone — no git needed.
 
 ## How it works
 
-- **The transcript file.** At `session.start`, and at each prompt until they
-  are there, the mod reads the session's transcript
-  (`$.session.info().transcriptPath`) for the SessionStart rows: `hook_success`
-  (`stdout`, unless it is the hook protocol's JSON, whose `additionalContext`
-  comes as a row of its own, and `stderr`) and `hook_additional_context`.
-  These row types are Claude Code's transcript format, not a documented API:
-  if a version renames one, its notices stop being shown.
+- **As each hook finishes.** Claude Code hands each SessionStart hook's row
+  to `session.append` (door `hook-context`, origin `{ kind: 'hook', event:
+  'SessionStart' }`) as the text the model reads:
+  `<system-reminder>SessionStart:startup hook success: <stdout></system-reminder>`,
+  or `SessionStart hook additional context: ` for `additionalContext`. The mod
+  takes off the tags and that prefix and adds the rest as a row. That text is
+  Claude Code's rendering, not a documented field: if a version changes it,
+  the notices come only from the transcript read below.
+- **The transcript file.** Claude Code writes none until the first prompt,
+  sometimes not until after its UserPromptSubmit hooks. At `session.start`,
+  and at each prompt until they are there, the mod reads the session's
+  transcript (`$.session.info().transcriptPath`) for the SessionStart rows:
+  `hook_success` (`stdout`, unless it is the hook protocol's JSON, whose
+  `additionalContext` comes as a row of its own, and `stderr`) and
+  `hook_additional_context`. This adds what the model's text leaves out, such
+  as a hook's `stderr`, at the first prompt that finds the file. These row
+  types are Claude Code's transcript format, not a documented API: if a
+  version renames one, its notices stop being shown from there.
 - **The rows.** Each notice is added with `$.session.append` as a `system` row
   named `notice-log.notice`, which the model never reads, its text's key in
-  `data`. Keys already in the transcript are skipped, so a reload or a resume
-  adds nothing twice.
+  `data`. Keys already added, and those in a resumed session's transcript, are
+  skipped, so a reload or a resume adds nothing twice.
 - **The drawing.** The terminal raises `ui.render` at
   `{ plugin: 'notice-log', component: 'notice' }` for each row. The mod draws
   the text from column 2 and one red `▕▏` per row of it in the gutter, the row

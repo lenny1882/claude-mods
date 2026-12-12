@@ -22,9 +22,16 @@
 // person sees them, the model never reads them. Each carries its text's key in
 // `data`, and the keys already in the transcript are skipped, so a resumed
 // session or a reload adds nothing twice. The transcript is read at
-// `session.start` and again at each prompt until the hooks' rows are there:
-// a mod's `session.start` may run before the SessionStart hooks have written
-// them, and anything added before the first prompt sits at the start.
+// `session.start` and again at each prompt until the hooks' rows are there.
+//
+// Claude Code writes no transcript file until the first prompt, sometimes
+// not until after its UserPromptSubmit hooks, so the file cannot give the
+// notices at startup. Each notice is taken from `session.append` instead,
+// which hands each SessionStart hook's row over as the hook finishes, as the
+// text the model reads ("SessionStart:startup hook success: <stdout>"), and
+// its row is added then, at the start of the conversation, where it shows
+// before the first prompt. The transcript read adds what that missed, such as
+// a hook's stderr, which the model's text leaves out.
 //
 // Claude Code's upsells (`ui.offer` with kind `upsell`) are declined, so none
 // shows.
@@ -87,6 +94,29 @@ export function noticesOf(row: Row): Notice[] {
     for (const c of Array.isArray(a.content) ? a.content : [a.content]) add(str(c))
   }
   return out
+}
+
+/**
+ * The notice a SessionStart hook row carries, from the text `session.append`
+ * hands over: the `<system-reminder>` tags and Claude Code's
+ * "SessionStart:startup hook success: " or "SessionStart hook additional
+ * context: " before it taken off. Empty when the hook printed nothing, or
+ * printed the hook protocol's JSON, whose context comes as a row of its own.
+ */
+export function fromRendering(rendered: string): string {
+  const t = rendered
+    .replace(/<\/?system-reminder>/g, '')
+    .trim()
+    .replace(/^SessionStart(?::[\w-]+)? hook (?:success|additional context):[ \t]*/, '')
+    .trim()
+  return isJsonObject(t) ? '' : t
+}
+
+/** The keys of the notices added to every transcript line given. */
+export function postedIn(jsonl: string): Set<string> {
+  const keys = new Set<string>()
+  for (const line of jsonl.split('\n')) for (const k of postedKeys(line)) keys.add(k)
+  return keys
 }
 
 /** The keys of the notices this mod has already added, found in its own rows' `data`. */
@@ -195,15 +225,18 @@ export function asText(text: string): string {
  * says whether the SessionStart hooks' rows have been found: until they have,
  * each prompt reads the transcript again.
  */
-async function post($: EngineInterface, seen: { found: boolean }): Promise<void> {
+async function post($: EngineInterface, seen: Seen): Promise<void> {
   if (seen.found) return
   try {
     const { transcriptPath } = await $.session.info()
     if (transcriptPath === '') return
     const jsonl = await $.fs.read(transcriptPath).catch(() => '')
     if (typeof jsonl !== 'string' || jsonl === '') return
+    for (const k of postedIn(jsonl)) seen.posted.add(k)
     if (jsonl.includes('"SessionStart')) seen.found = true
     for (const n of pending(jsonl)) {
+      if (seen.posted.has(n.key)) continue
+      seen.posted.add(n.key)
       await $.session.append({
         message: {
           type: 'system',
@@ -219,14 +252,66 @@ async function post($: EngineInterface, seen: { found: boolean }): Promise<void>
   }
 }
 
+type Seen = {
+  found: boolean
+  // The keys of the notices in the conversation: those this mod added, and a
+  // resumed session's, found in its transcript.
+  posted: Set<string>
+  // The first read of the transcript's keys, which every notice waits on.
+  loaded?: Promise<void>
+}
+
+/** Reads, once, the keys of the notices a resumed session's transcript already holds. */
+function load($: EngineInterface, seen: Seen): Promise<void> {
+  seen.loaded ??= (async () => {
+    const { transcriptPath } = await $.session.info()
+    if (transcriptPath === '') return
+    const jsonl = await $.fs.read(transcriptPath).catch(() => '')
+    if (typeof jsonl === 'string') for (const k of postedIn(jsonl)) seen.posted.add(k)
+  })().catch(() => {})
+  return seen.loaded
+}
+
 export const register: Register = on => {
-  const seen = { found: false }
+  const seen: Seen = { found: false, posted: new Set() }
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
+    await load($, seen)
     await post($, seen)
     return result
   })
+
+  // Each SessionStart hook's row, as the hook finishes: its notice is added
+  // as a row, each text once.
+  on('session.append', { door: 'hook-context' }, async ($, e, next) => {
+    const result = await next(e)
+    try {
+      const o = e.origin as { kind?: string; event?: string }
+      if (e.agentId !== undefined || o.kind !== 'hook' || o.event !== 'SessionStart') return result
+      const rendered = e.message.content.map(b => (b.type === 'text' ? b.text : '')).join('\n')
+      const text = fromRendering(rendered)
+      if (text === '') return result
+      await load($, seen)
+      const key = keyOf(text)
+      if (seen.posted.has(key)) return result
+      seen.posted.add(key)
+      void $.session
+        .append({
+          message: {
+            type: 'system',
+            name: NAME,
+            content: [{ type: 'text', text }],
+            data: { noticeKey: key, hook: 'SessionStart' },
+          },
+        })
+        .catch(() => seen.posted.delete(key))
+    } catch {
+      // The hook's row is kept either way; the transcript read at a prompt
+      // adds the notice.
+    }
+    return result
+  }).catch(($, e, next) => next(e))
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
     await post($, seen)

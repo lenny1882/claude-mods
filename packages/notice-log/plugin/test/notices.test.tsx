@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { keyOf, pending, wrappedRows } from '../hooks/register'
+import { fromRendering, keyOf, pending, wrappedRows } from '../hooks/register'
 
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] }
 const textOf = (n: unknown): string =>
@@ -69,6 +69,53 @@ test("a prompt before the SessionStart rows are written adds nothing, and the ne
   file = TRANSCRIPT
   await $.classic.UserPromptSubmit({ prompt: 'two' } as never)
   expect(appended).toHaveLength(3)
+})
+
+const hookRow = (text: string, event = 'SessionStart') =>
+  ({
+    door: 'hook-context',
+    origin: { kind: 'hook', event },
+    uuid: `u-${keyOf(text + event)}`,
+    message: { type: 'attachment', name: 'hook_success', role: 'user', isMeta: true, content: text === '' ? [] : [{ type: 'text', text }] },
+  }) as never
+
+test("the text Claude Code renders for a SessionStart hook row comes back as the hook's own output", () => {
+  expect(fromRendering(`<system-reminder>\nSessionStart:startup hook success: ${RENAME}\n</system-reminder>`)).toBe(RENAME)
+  expect(fromRendering(`<system-reminder>\nSessionStart hook additional context: \n${STALE}\n</system-reminder>`)).toBe(STALE)
+  expect(fromRendering('<system-reminder>\nSessionStart:startup hook success: {"hookSpecificOutput":{}}\n</system-reminder>')).toBe('')
+  expect(fromRendering('')).toBe('')
+})
+
+const textOfRow = (e: unknown) => (e as { message: { content: { text: string }[] } }).message.content[0]?.text
+const wrapped = (t: string, source = 'startup') => `<system-reminder>\nSessionStart:${source} hook success: ${t}\n</system-reminder>`
+
+test('each SessionStart notice is added as a row when its hook finishes, each text once, with no transcript file; a later prompt adds what only the file has', async ($, on) => {
+  const appended: unknown[] = []
+  let file = ''
+  on('session.info', () => ({ value: { transcriptPath: '/t/session.jsonl' } as never }))
+  on('fs.read', () => ({ value: file as never }))
+  on('session.append', (_, e, next) => ((e as { door?: string }).door === 'note' && appended.push(e), next(e)) as never)
+  on('classic.UserPromptSubmit', () => ({}) as never)
+  await $.session.append(hookRow(''))
+  await $.session.append(hookRow(wrapped(RENAME)))
+  await $.session.append(hookRow(wrapped(RENAME)))
+  await $.session.append(hookRow('Related items still open', 'UserPromptSubmit'))
+  expect(appended.map(textOfRow)).toEqual([RENAME])
+  await $.classic.UserPromptSubmit({ prompt: 'hi' } as never)
+  expect(appended).toHaveLength(1)
+  file = TRANSCRIPT
+  await $.classic.UserPromptSubmit({ prompt: 'again' } as never)
+  expect(appended.map(textOfRow)).toEqual([RENAME, 'GSD: plugin path stale', STALE])
+})
+
+test("a resumed session's notices, already in its transcript, are not added again when its hooks print them again", async ($, on) => {
+  const appended: unknown[] = []
+  const added = JSON.stringify({ type: 'system', name: 'notice-log.notice', data: { noticeKey: keyOf(RENAME) } })
+  on('session.info', () => ({ value: { transcriptPath: '/t/session.jsonl' } as never }))
+  on('fs.read', () => ({ value: added as never }))
+  on('session.append', (_, e, next) => ((e as { door?: string }).door === 'note' && appended.push(e), next(e)) as never)
+  await $.session.append(hookRow(wrapped(RENAME, 'resume')))
+  expect(appended).toHaveLength(0)
 })
 
 test('a notice is drawn from column 2 with a red bar in the gutter beside each of its rows, wrapped ones included', async $ => {
