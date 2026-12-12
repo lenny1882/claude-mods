@@ -22,13 +22,13 @@ test('a waiting update adds a third row, centred, naming the package', () => {
   expect(rows[2]?.startsWith('\x1b[0m ')).toBe(true)
 })
 
-test('the climb rate needs ten minutes of samples, counts upward only, and a drop starts a new window', () => {
+test('the climb rate, as ↑N%, needs ten minutes of samples, counts upward only, and a drop starts a new window', () => {
   let s = burnRate([], 1000, 10)
   expect(s.text).toBe('')
   s = burnRate(s.samples, 1300, 11)
   expect(s.text).toBe('')
   s = burnRate(s.samples, 1600, 12)
-  expect(s.text).toBe('↑12%/h')
+  expect(s.text).toBe('↑12%')
   const dropped = burnRate(s.samples, 1700, 2)
   expect(dropped.text).toBe('')
   expect(dropped.samples).toEqual([[1700, 2]])
@@ -93,7 +93,7 @@ test('a model id is named as the shell build named it', () => {
 test("the shell build's samples are read as the climb rate's first ones", () => {
   const samples = parseSamples('1796924000 30\n1796924960 34.5\nnot a sample\n')
   expect(samples).toEqual([[1796924000, 30], [1796924960, 34.5]])
-  expect(burnRate(samples, 1796924960 + 20, 35).text).toBe('↑18%/h') // (35 - 30) * 3600 / 980 = 18.4
+  expect(burnRate(samples, 1796924960 + 20, 35).text).toBe('↑18%') // (35 - 30) * 3600 / 980 = 18.4
 })
 
 test("the shell build's older samples go in front of the mod's own, its later ones are left out", () => {

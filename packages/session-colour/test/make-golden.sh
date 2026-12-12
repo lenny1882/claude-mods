@@ -12,7 +12,8 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 # A copy of the plugin whose only test prints each case's rows; run from a
 # temporary directory, as `claude plugin test` refuses an untrusted folder
 # holding files named like its subcommands.
-cp -r "$HERE/plugin" "$T/plugin"
+mkdir "$T/plugin"
+for d in .claude-plugin hooks types test; do cp -r "$HERE/plugin/$d" "$T/plugin/"; done
 rm -f "$T"/plugin/test/*.test.ts*
 cat > "$T/plugin/test/golden.test.tsx" <<'TS'
 import { test } from 'claude-code/testing'

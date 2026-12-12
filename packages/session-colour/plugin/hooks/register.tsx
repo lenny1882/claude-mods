@@ -172,7 +172,7 @@ export function gsdText(md: string): string {
 export type Sample = [number, number]
 
 /**
- * The five-hour climb rate, `↑3%/h`, from samples taken across the last two
+ * The five-hour climb rate per hour, `↑3%`, from samples taken across the last two
  * hours, and the samples to keep. A drop in the percentage is a new window:
  * samples before it are discarded. A sample is kept at most every 20 seconds,
  * and a rate is shown once the samples span ten minutes, only upward and from
@@ -192,7 +192,7 @@ export function burnRate(samples: Sample[], now: number, pct: number): { samples
     const span = now - t0
     if (span >= 600) {
       const rate = ((pct - p0) * 3600) / span
-      if (rate >= 0.5) text = `↑${Math.floor(rate + 0.5)}%/h`
+      if (rate >= 0.5) text = `↑${Math.floor(rate + 0.5)}%`
     }
   }
   return { samples: out, text }
@@ -428,22 +428,37 @@ function meter(
   rate: string,
   now: number,
   ink?: string,
+  faint?: string,
 ): string | null {
   if (pct === null) return null
   const dim = ink ?? PL_LIGHTGREY
   let out = `${fg(dim)}${label} ${fg(ink ?? fgForPct(pct))}${pct}%`
-  if (level >= 2 && reset !== null) out += `${fg(dim)} (${atStr(reset, now)})`
+  if (level >= 2 && reset !== null) out += `${fg(faint ?? dim)} ${atStr(reset, now)}`
   if (level >= 1 && rate !== '') out += `${fg(dim)} ${rate}`
   return out
 }
 
+// A colour 45% of the way from `text` to `block`: the reset times, dimmed so
+// the percentage reads first.
+const fade = (text: string, block: string) => {
+  const t = text.split(';').map(Number)
+  const b = block.split(';').map(Number)
+  return t.map((v, i) => Math.round(v + ((b[i] as number) - v) * 0.45)).join(';')
+}
+
 function rightUsage(f: Fields, level: number): Right {
   const out: Right = []
-  const fh = meter(CLOCK_GLYPH, f.fhPct, f.fhReset, level, f.burn, f.now)
+  // Five hours: usage / climb rate, then the reset time.
+  let fh: string | null = null
+  if (f.fhPct !== null) {
+    fh = `${fg(PL_LIGHTGREY)}${CLOCK_GLYPH} ${fg(fgForPct(f.fhPct))}${f.fhPct}%`
+    if (level >= 1 && f.burn !== '') fh += `${fg(PL_LIGHTGREY)} / ${f.burn}`
+    if (level >= 2 && f.fhReset !== null) fh += `${fg(fade(PL_LIGHTGREY, PL_MIDGREY))} ${atStr(f.fhReset, f.now)}`
+  }
   if (fh !== null) out.push({ fg: PL_LIGHTGREY, text: fh, bg: PL_MIDGREY, arrow: true })
-  const wk = meter(CAL_GLYPH, f.wkPct, f.wkReset, level, '', f.now, PL_WHITE)
-  if (wk !== null && f.wkPct !== null)
-    out.push({ fg: PL_WHITE, text: wk, bg: weekBg(weekProjection(f.wkPct, f.wkReset, f.now)), tight: true, arrow: true })
+  const wkBg = f.wkPct !== null ? weekBg(weekProjection(f.wkPct, f.wkReset, f.now)) : PL_GREY
+  const wk = meter(CAL_GLYPH, f.wkPct, f.wkReset, level, '', f.now, PL_WHITE, fade(PL_WHITE, wkBg))
+  if (wk !== null) out.push({ fg: PL_WHITE, text: wk, bg: wkBg, tight: true, arrow: true })
   return out
 }
 

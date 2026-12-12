@@ -25,8 +25,6 @@ on `release/session-colour-v1.x` and the release workflow has uploaded
 **What.** Changes to how the rows look, each tried on screen before the next:
 - rounded ends on the grey blocks (`` and `` around them) instead of
   square rectangles, matching the arrows on the left;
-- the context figure as a small fill bar (`▰▰▱▱▱ 130k/1M`) beside or instead
-  of the numbers;
 - the reset times dimmed, so the percentage reads first.
 
 **Done when.** Each change is either kept, with the parity goldens

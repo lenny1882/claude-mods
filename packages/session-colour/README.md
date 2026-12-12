@@ -26,7 +26,7 @@ that are each versioned, released and installed on their own.
       ROW 3              session-colour ↑ v1.2.0     (only when an update waits)
 
   The folder block is in the folder's colour. Context and the two rate-limit
-  windows turn amber from 60% and red from 85%. The climb rate (`↑3%/h`) shows
+  windows turn amber from 60% and red from 85%. The climb rate per hour (`↑3%`) shows
   once the five-hour figure has ten minutes of samples and is rising. Effort
   shows from the session's first request. Narrow terminals drop the reset
   times, then the rate, then the model, then cut the branch or GSD text.
