@@ -284,6 +284,7 @@ export function isNewer(a: string, b: string): boolean {
 const ESC = '\x1b['
 const R = `${ESC}0m`
 const BOLD = `${ESC}1m`
+const SEP_LEFT = ''
 const SEP = ''
 const GIT_GLYPH = ''
 const CLOCK_GLYPH = ''
@@ -291,6 +292,7 @@ const CAL_GLYPH = ''
 
 const PL_GREY = '51;51;51'
 const PL_LIGHTGREY = '153;153;153'
+const PL_MIDGREY = '74;74;74'
 const PL_WHITE = '255;255;255'
 const PL_BLUE = '45;119;206'
 const PL_WARN = '255;179;0'
@@ -312,6 +314,30 @@ export function visw(s: string): number {
 }
 
 const fgForPct = (p: number) => (p >= 85 ? PL_CRIT : p >= 60 ? PL_WARN : PL_LIGHTGREY)
+
+const WEEK = 7 * 86400
+
+/**
+ * The weekly percentage expected at the reset, at the rate the window has been
+ * used so far: `pct × week ÷ time gone`. Never below the percentage already
+ * used, and the percentage itself until twelve hours of the window have gone,
+ * when one early hour would otherwise project far past 100%.
+ */
+export function weekProjection(pct: number, reset: number | null, now: number): number {
+  if (reset === null) return pct
+  const gone = WEEK - Math.max(0, reset - now)
+  if (gone < 12 * 3600) return pct
+  return Math.max(pct, (pct * WEEK) / gone)
+}
+
+const WK_GREEN = '46;125;50'
+const WK_YELLOW = '150;120;0'
+const WK_ORANGE = '178;84;0'
+const WK_RED = '183;28;28'
+
+/** The weekly block's background for its projected percentage. */
+export const weekBg = (projected: number) =>
+  projected >= 90 ? WK_RED : projected >= 75 ? WK_ORANGE : projected >= 50 ? WK_YELLOW : WK_GREEN
 
 export type Fields = {
   project: string
@@ -365,10 +391,22 @@ function shrink(t: string, shave: number, floor: number): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : t
 }
 
-type Right = { fg: string; text: string }[]
+// `bg` defaults to the grey block; `tight` drops the column before the block;
+// `arrow` opens the block with a left-facing arrow in its own colour, on the
+// colour of the block it meets (the terminal's, for the first).
+type Right = { fg: string; text: string; bg?: string; tight?: boolean; arrow?: boolean }[]
 
-const rightWidth = (r: Right) => r.reduce((w, x) => w + visw(x.text) + 2, 0) + Math.max(0, r.length - 1)
-const renderRight = (r: Right) => r.map(x => `${bg(PL_GREY)}${fg(x.fg)} ${x.text} ${R}`).join(' ')
+const rightWidth = (r: Right) =>
+  r.reduce((w, x, i) => w + visw(x.text) + 2 + (i > 0 && !x.tight ? 1 : 0) + (x.arrow ? 1 : 0), 0)
+const renderRight = (r: Right) =>
+  r
+    .map((x, i) => {
+      const own = x.bg ?? PL_GREY
+      const meets = i > 0 && x.tight ? (r[i - 1]?.bg ?? PL_GREY) : null
+      const arrow = x.arrow ? `${meets !== null ? bg(meets) : R}${fg(own)}${SEP_LEFT}` : ''
+      return `${i > 0 && !x.tight ? ' ' : ''}${arrow}${bg(own)}${fg(x.fg)} ${x.text} ${R}`
+    })
+    .join('')
 
 function rightCtx(f: Fields, level: number): Right {
   let head = ''
@@ -381,28 +419,37 @@ function rightCtx(f: Fields, level: number): Right {
     tail = fg(f.ctxPct === null ? PL_LIGHTGREY : fgForPct(f.ctxPct))
     tail += `${fmtTokens(f.ctxUsed)} / ${fmtTokens(f.ctxMax)}`
   }
-  let combined = head
-  if (tail !== '') {
-    if (combined !== '') combined += `${fg(PL_LIGHTGREY)} | `
-    combined += tail
-  }
-  return combined !== '' ? [{ fg: PL_LIGHTGREY, text: combined }] : []
+  // The context in a lighter block of its own, then the model against it.
+  const out: Right = []
+  if (tail !== '') out.push({ fg: PL_LIGHTGREY, text: tail, bg: PL_MIDGREY, arrow: true })
+  if (head !== '') out.push({ fg: PL_LIGHTGREY, text: head, tight: true, arrow: true })
+  return out
 }
 
-function meter(label: string, pct: number | null, reset: number | null, level: number, rate: string, now: number): string | null {
+function meter(
+  label: string,
+  pct: number | null,
+  reset: number | null,
+  level: number,
+  rate: string,
+  now: number,
+  ink?: string,
+): string | null {
   if (pct === null) return null
-  let out = `${fg(PL_LIGHTGREY)}${label} ${fg(fgForPct(pct))}${pct}%`
-  if (level >= 2 && reset !== null) out += `${fg(PL_LIGHTGREY)} (${atStr(reset, now)})`
-  if (level >= 1 && rate !== '') out += `${fg(PL_LIGHTGREY)} ${rate}`
+  const dim = ink ?? PL_LIGHTGREY
+  let out = `${fg(dim)}${label} ${fg(ink ?? fgForPct(pct))}${pct}%`
+  if (level >= 2 && reset !== null) out += `${fg(dim)} (${atStr(reset, now)})`
+  if (level >= 1 && rate !== '') out += `${fg(dim)} ${rate}`
   return out
 }
 
 function rightUsage(f: Fields, level: number): Right {
   const out: Right = []
   const fh = meter(CLOCK_GLYPH, f.fhPct, f.fhReset, level, f.burn, f.now)
-  if (fh !== null) out.push({ fg: PL_LIGHTGREY, text: fh })
-  const wk = meter(CAL_GLYPH, f.wkPct, f.wkReset, level, '', f.now)
-  if (wk !== null) out.push({ fg: PL_LIGHTGREY, text: wk })
+  if (fh !== null) out.push({ fg: PL_LIGHTGREY, text: fh, bg: PL_MIDGREY, arrow: true })
+  const wk = meter(CAL_GLYPH, f.wkPct, f.wkReset, level, '', f.now, PL_WHITE)
+  if (wk !== null && f.wkPct !== null)
+    out.push({ fg: PL_WHITE, text: wk, bg: weekBg(weekProjection(f.wkPct, f.wkReset, f.now)), tight: true, arrow: true })
   return out
 }
 
