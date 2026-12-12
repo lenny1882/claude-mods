@@ -32,7 +32,7 @@ that are each versioned, released and installed on their own.
   far: green under 50%, dark yellow to 75%, dark orange to 90%, red from 90%.
   The climb rate per hour (`↑3%`) shows once the five-hour figure has ten
   minutes of samples and is rising. Reset times are dimmed, and read `HH:MM`
-  today, `Thu HH:MM` within six days, `18/12 HH:MM` beyond. Effort shows from
+  today, `HH:MM Thu` within six days, `HH:MM 18/12` beyond. Effort shows from
   the session's first request. Narrow terminals drop the reset times, then the
   rate, then the model, then cut the branch or GSD text.
 - **Clickable icons.** A click on the context icon runs `/autocompact`, on the

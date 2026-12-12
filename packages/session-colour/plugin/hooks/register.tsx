@@ -222,8 +222,8 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 /**
- * When a window resets, in local 24-hour time: `HH:MM` today, `Thu HH:MM`
- * within six days, `18/12 HH:MM` beyond that, `now` once past. Seconds.
+ * When a window resets, in local 24-hour time: `HH:MM` today, `HH:MM Thu`
+ * within six days, `HH:MM 18/12` beyond that, `now` once past. Seconds.
  */
 export function atStr(ts: number, now: number): string {
   if (ts <= now) return 'now'
@@ -231,8 +231,8 @@ export function atStr(ts: number, now: number): string {
   const n = new Date(now * 1000)
   const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return hm
-  if (ts - now < 518400) return `${DAYS[d.getDay()]} ${hm}`
-  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${hm}`
+  if (ts - now < 518400) return `${hm} ${DAYS[d.getDay()]}`
+  return `${hm} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`
 }
 
 /** A token count as 847, 130.5k or 1M: one decimal, a trailing .0 dropped. */

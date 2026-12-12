@@ -34,13 +34,13 @@ test('the climb rate, as ↑N%, needs ten minutes of samples, counts upward only
   expect(dropped.samples).toEqual([[1700, 2]])
 })
 
-test('reset times: now once past, the time today, a weekday within six days, day/month beyond', () => {
+test('reset times: now once past, the time today, the time then the weekday within six days, then day/month beyond', () => {
   const now = Math.floor(new Date(2026, 11, 10, 9, 0).getTime() / 1000)
   expect(atStr(now - 1, now)).toBe('now')
   expect(atStr(Math.floor(new Date(2026, 11, 10, 14, 5).getTime() / 1000), now)).toBe('14:05')
-  expect(atStr(Math.floor(new Date(2026, 11, 12, 8, 0).getTime() / 1000), now)).toBe('Sat 08:00')
-  expect(atStr(Math.floor(new Date(2026, 11, 28, 8, 0).getTime() / 1000), now)).toBe('28/12 08:00')
-  expect(atStr(Math.floor(new Date(2027, 0, 5, 8, 0).getTime() / 1000), now)).toBe('05/01 08:00')
+  expect(atStr(Math.floor(new Date(2026, 11, 12, 8, 0).getTime() / 1000), now)).toBe('08:00 Sat')
+  expect(atStr(Math.floor(new Date(2026, 11, 28, 8, 0).getTime() / 1000), now)).toBe('08:00 28/12')
+  expect(atStr(Math.floor(new Date(2027, 0, 5, 8, 0).getTime() / 1000), now)).toBe('08:00 05/01')
 })
 
 test('token counts: whole, k and M with one decimal, a trailing .0 dropped', () => {
