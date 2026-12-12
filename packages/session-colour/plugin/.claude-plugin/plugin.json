@@ -1,0 +1,6 @@
+{
+  "name": "session-colour",
+  "version": "0.0.0",
+  "description": "Gives each folder one of eight colours, shared by its sessions, on the prompt bar and on status rows under the prompt: folder, branch, model, effort, context, rate limits, GSD position",
+  "types": "./types/index.d.ts"
+}

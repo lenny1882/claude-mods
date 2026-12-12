@@ -17,5 +17,5 @@ first prompt, so it cannot carry a message mid-session.
 
 No open items.
 
-Next item number: 6.
+Next item number: 7.
 

@@ -18,6 +18,7 @@ shipped without touching the rest.
 | [`shell-buttons`](packages/shell-buttons/) | Copy and Run buttons under the shell commands a reply asks you to run: Copy for your own terminal, Run to put it in the prompt as a `!` command |
 | [`org-label`](packages/org-label/) | Labels the Claude login a session is signed in to (a label you set, the organisation, the plan or the email domain) at the right end of the prompt's top rule |
 | [`notice-log`](packages/notice-log/) | Shows what SessionStart hooks print, which Claude Code hides, as rows at the start of the conversation with a red gutter border; declines Claude Code's upsells |
+| [`session-colour`](packages/session-colour/) | Gives each folder one of eight colours, shared by its sessions, on the prompt bar and on status rows under the prompt: folder, branch, model, effort, context, rate limits, GSD position |
 <!-- new-package.sh --monorepo adds a row above this line -->
 
 ## Drawing in the terminal
