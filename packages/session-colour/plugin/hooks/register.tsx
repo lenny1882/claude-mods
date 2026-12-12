@@ -286,8 +286,29 @@ const BOLD = `${ESC}1m`
 const SEP_LEFT = ''
 const SEP = ''
 const GIT_GLYPH = ''
-const CLOCK_GLYPH = ''
-const CAL_GLYPH = ''
+const CLOCK_GLYPH = '\u{F0150}'
+const CAL_GLYPH = '\u{F00ED}'
+const CTX_GLYPH = '\u{F01BC}'
+const MODEL_GLYPH = '\u{F061A}'
+const EFFORT_GLYPH = '\u{F04C5}'
+
+// The commands a status-row icon opens. A click on one reaches the system's
+// handler for sessioncolour:// links, which records the URL in the state
+// directory's `clicks`; the session it names reads it there and runs the
+// command (see `clickCommand`).
+export const CLICK_COMMANDS = ['model', 'effort', 'autocompact'] as const
+
+/** `s` as an OSC 8 link opening `command` in session `sid`; plain without a session. */
+const clickable = (sid: string, command: (typeof CLICK_COMMANDS)[number], s: string) =>
+  sid === '' ? s : `\x1b]8;;sessioncolour://${command}?s=${sid}\x1b\\${s}\x1b]8;;\x1b\\`
+
+/** The command of the last click in `log` that names session `sid`, or null. */
+export function clickCommand(log: string, sid: string): string | null {
+  let last: string | null = null
+  for (const m of log.matchAll(/sessioncolour:\/\/([a-z]+)\?s=([\w-]+)/g))
+    if (m[2] === sid && (CLICK_COMMANDS as readonly string[]).includes(m[1] as string)) last = m[1] as string
+  return last
+}
 
 const PL_GREY = '51;51;51'
 const PL_LIGHTGREY = '153;153;153'
@@ -304,7 +325,7 @@ const bg = (rgb: string) => `${ESC}48;2;${rgb}m`
 
 /** Visible width: characters, SGR escapes left out. */
 export function visw(s: string): number {
-  return [...s.replace(/\x1b\[[0-9;]*m/g, '')].length
+  return [...s.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, '').replace(/\x1b\[[0-9;]*m/g, '')].length
 }
 
 const fgForPct = (p: number) => (p >= 85 ? PL_CRIT : p >= 60 ? PL_WARN : PL_LIGHTGREY)
@@ -349,6 +370,8 @@ export type Fields = {
   wkReset: number | null
   burn: string
   badge: string
+  /** The session the icons' links name; none, no links. */
+  sid: string
   now: number
 }
 
@@ -406,11 +429,11 @@ function rightCtx(f: Fields, level: number): Right {
   let head = ''
   let tail = ''
   if (f.model !== '' && level >= 1) {
-    head = f.model.replace(/ \([^()]*context\)$/, '')
-    if (level >= 2 && f.effort !== '') head += ` · ${f.effort}`
+    head = `${clickable(f.sid, 'model', MODEL_GLYPH)} ${f.model.replace(/ \([^()]*context\)$/, '')}`
+    if (level >= 2 && f.effort !== '') head += `  ${clickable(f.sid, 'effort', EFFORT_GLYPH)} ${f.effort}`
   }
   if (f.ctxUsed !== null && f.ctxMax !== null) {
-    tail = fg(f.ctxPct === null ? PL_LIGHTGREY : fgForPct(f.ctxPct))
+    tail = `${clickable(f.sid, 'autocompact', CTX_GLYPH)} ${fg(f.ctxPct === null ? PL_LIGHTGREY : fgForPct(f.ctxPct))}`
     tail += `${fmtTokens(f.ctxUsed)} / ${fmtTokens(f.ctxMax)}`
   }
   // The context in a lighter block of its own, then the model against it.
@@ -534,23 +557,29 @@ export function statusRows(f: Fields, columns: number): RowParts[] {
 }
 
 /** One styled run of a row: its text, colours as `#rrggbb`, and weight. */
-export type Run = { text: string; color?: string; backgroundColor?: string; bold?: boolean }
+export type Run = { text: string; color?: string; backgroundColor?: string; bold?: boolean; href?: string }
 
 const hex = (r: string, g: string, b: string) => `#${[r, g, b].map(x => Number(x).toString(16).padStart(2, '0')).join('')}`
 
-/** SGR-styled text as runs: truecolour foreground and background, bold, reset. */
+/** SGR-styled text as runs: truecolour foreground and background, bold, reset, and OSC 8 links. */
 export function runs(s: string): Run[] {
   const out: Run[] = []
   let style: Omit<Run, 'text'> = {}
   let i = 0
-  const re = /\x1b\[([0-9;]*)m/g
+  const re = /\x1b\[([0-9;]*)m|\x1b\]8;;([^\x1b]*)\x1b\\/g
   for (let m = re.exec(s); m !== null; m = re.exec(s)) {
     if (m.index > i) out.push({ text: s.slice(i, m.index), ...style })
     i = m.index + m[0].length
+    if (m[2] !== undefined) {
+      const { href: _, ...rest } = style
+      style = m[2] === '' ? rest : { ...rest, href: m[2] }
+      continue
+    }
     const codes = (m[1] as string).split(';')
     for (let k = 0; k < codes.length; k++) {
       const c = codes[k]
-      if (c === '0' || c === '') style = {}
+      // A colour reset ends the colours, not the link.
+      if (c === '0' || c === '') style = style.href === undefined ? {} : { href: style.href }
       else if (c === '1') style = { ...style, bold: true }
       else if ((c === '38' || c === '48') && codes[k + 1] === '2') {
         const colour = hex(codes[k + 2] as string, codes[k + 3] as string, codes[k + 4] as string)
@@ -722,6 +751,34 @@ async function startUpdateCheck($: EngineInterface): Promise<void> {
   await $.process.run([`${home}/.local/share/session-colour/update-check.sh`, 'check'], { timeoutMs: 60000 }).catch(() => null)
 }
 
+/**
+ * Reads the click record the sessioncolour:// handler appends to, when it has
+ * grown, and runs the command of this session's last new click: /model,
+ * /effort or /autocompact.
+ */
+async function watchClicks($: EngineInterface): Promise<void> {
+  const home = (await $.env.get('HOME')) ?? ''
+  const file = `${(await $.env.get('XDG_STATE_HOME')) ?? `${home}/.local/state`}/session-colour/clicks`
+  const sid = await $.session.id()
+  let seen = (await $.fs.stat(file).catch(() => null))?.size ?? 0
+  let busy = false
+  $.clock.every(400, () => {
+    if (busy) return
+    busy = true
+    void (async () => {
+      const st = await $.fs.stat(file).catch(() => null)
+      if (st === null || st.size === seen) return
+      const text = String(await $.fs.read(file).catch(() => ''))
+      const fresh = st.size > seen ? text.slice(seen) : text
+      seen = st.size
+      const command = clickCommand(fresh, sid)
+      if (command !== null) await $.command.run({ command }).catch(() => undefined)
+    })().finally(() => {
+      busy = false
+    })
+  })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -729,6 +786,7 @@ export const register: Register = on => {
     void refresh($).catch(() => undefined)
     void startUpdateCheck($).catch(() => undefined)
     $.clock.every(15000, () => void refresh($).catch(() => undefined))
+    void watchClicks($).catch(() => undefined)
     return result
   })
 
@@ -754,6 +812,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     const v = await read($, view)
+    const sid = await $.session.id().catch(() => '')
     const usage = await $.session.usage().catch(() => null)
     const model = await $.session.model().catch(() => '')
     const root = await $.session.root().catch(() => '')
@@ -779,15 +838,19 @@ export const register: Register = on => {
       // a window that has just reset shows no rate from the old one.
       burn: fh ? burnRate(v.samples ?? [], Math.floor(Date.now() / 1000), fh.percentUsed).text : '',
       badge: v.badge ?? '',
+      sid,
       now: Math.floor(Date.now() / 1000),
     }
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Link } = $.ui.resolve(e)
     const draw = (s: string) =>
-      runs(s).map(x => (
-        <Text color={x.color} backgroundColor={x.backgroundColor} bold={x.bold} wrap="truncate-end">
-          {x.text}
-        </Text>
-      ))
+      runs(s).map(x => {
+        const t = (
+          <Text color={x.color} backgroundColor={x.backgroundColor} bold={x.bold} wrap="truncate-end">
+            {x.text}
+          </Text>
+        )
+        return x.href === undefined ? t : <Link href={x.href}>{t}</Link>
+      })
     // Each row a line of its own: the left group, then the right group pushed
     // to the right edge by the space left between them, or centred alone.
     return (

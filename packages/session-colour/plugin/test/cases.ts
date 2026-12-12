@@ -22,6 +22,7 @@ export const base = (over: Partial<Fields>): Fields => ({
   wkReset: WK,
   burn: '',
   badge: '',
+  sid: '',
   now: Math.floor(Date.now() / 1000),
   ...over,
 })

@@ -1,10 +1,9 @@
 # session-colour — backlog
 
 - **1.** First release, as 1.0.0-rc1.
-- **2.** Restyle the status rows, one change at a time.
-- **3.** Links from the status rows.
+- **4.** Install the sessioncolour:// link handler.
 
-Next item number: 4.
+Next item number: 5.
 
 ---
 
@@ -20,23 +19,20 @@ repository be archived.
 on `release/session-colour-v1.x` and the release workflow has uploaded
 `session-colour.tar.gz`.
 
-## 2. Restyle the status rows, one change at a time
+## 4. Install the sessioncolour:// link handler
 
-**What.** Changes to how the rows look, each tried on screen before the next:
-- rounded ends on the grey blocks (`` and `` around them) instead of
-  square rectangles, matching the arrows on the left;
-- the reset times dimmed, so the percentage reads first.
+**What is open.** The model, effort and context icons on the status rows are
+OSC 8 links to `sessioncolour://<command>?s=<session id>`. A click hands the
+URL to the system's handler for the scheme; the mod reads
+`${XDG_STATE_HOME:-~/.local/state}/session-colour/clicks` every 400 ms and runs
+`/model`, `/effort` or `/autocompact` for a click naming its session. Nothing
+in the package installs that handler, so a click does nothing on an install.
+The terminal (GNOME Terminal) underlines every OSC 8 link, which is why only
+the icons are links.
 
-**Done when.** Each change is either kept, with the parity goldens
-regenerated for it, or dropped.
-
-## 3. Links from the status rows
-
-**What.** The `StatusLine` site draws `Link`, which opens an address when
-clicked in the fullscreen layout. The branch block could link to the branch on
-the repository's host (from `$.session.repo().remote`), and the GSD block to
-the phase's plan file. A `Link` opens an address only: it cannot run a command
-such as `/model`.
-
-**Done when.** Both links open the right place when clicked, and a folder with
-no remote or no `.planning/` draws the blocks without a link.
+**Done when.** `install.sh` installs a handler script under
+`~/.local/share/session-colour/` that appends the URL to `clicks`, a
+`.desktop` file for it, and the `x-scheme-handler/sessioncolour` default
+(`xdg-mime`); `uninstall.sh` removes all three; the README says the icons are
+clickable and on which systems (Linux with xdg-utils; macOS needs an app
+bundle to own a URL scheme).

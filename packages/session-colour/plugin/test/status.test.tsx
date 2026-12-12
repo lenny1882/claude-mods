@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { atStr, burnRate, claim, fmtTokens, gsdText, mergeSamples, modelName, parseSamples, release, runs, statusRows, statusText, sweep } from '../hooks/register'
+import { atStr, burnRate, claim, clickCommand, fmtTokens, gsdText, mergeSamples, modelName, parseSamples, release, runs, statusRows, statusText, sweep, visw } from '../hooks/register'
 import { CASES, base } from './cases'
 import { GOLDEN } from './golden'
 
@@ -113,7 +113,7 @@ type Node = { type: string; props: Record<string, unknown>; children: unknown[] 
 const textOf = (n: unknown): string =>
   typeof n === 'string' ? n : typeof n === 'object' && n !== null ? ((n as Node).children ?? []).map(textOf).join('') : ''
 
-test('the status rows are drawn as Text runs, the right group after a growing spacer', async ($, on) => {
+test('the status rows are drawn as Text runs, the right group after a growing spacer, the icons as links', async ($, on) => {
   on('ui.render', (_, e) => e as never)
   on('state.get', () => ({ value: { value: { colour: 'purple', branch: 'main', effort: 'high' }, version: 1 } }))
   on('session.usage', () => ({
@@ -121,6 +121,7 @@ test('the status rows are drawn as Text runs, the right group after a growing sp
   }) as never)
   on('session.model', () => ({ value: 'claude-opus-5-5' }) as never)
   on('session.root', () => ({ value: '/x/proj' }) as never)
+  on('session.id', () => ({ value: 'abc' }) as never)
   const mount = (maxRows: number) =>
     $.ui.mount({
       plugin: 'session-colour',
@@ -134,9 +135,34 @@ test('the status rows are drawn as Text runs, the right group after a growing sp
   expect(boxes.some(b => b.props.flexGrow === 1)).toBe(true)
   const texts = ((await ui.findAll({ type: 'Text' })) as Node[]).map(textOf).join('|')
   expect(texts).toContain('proj')
-  expect(texts).toContain('Opus 5.5 · high')
+  expect(texts).toContain('Opus 5.5')
+  expect(texts).toContain('high')
+  const links = ((await ui.findAll({ type: 'Link' })) as Node[]).map(l => l.props.href)
+  expect(links).toEqual(['autocompact', 'model', 'effort'].map(c => `sessioncolour://${c}?s=abc`))
   expect(texts).toContain('42%')
   expect(texts).not.toContain('\x1b')
   await ui.unmount()
   expect(statusRows(base({}), 116)).toHaveLength(2)
+})
+
+test('the model, effort and context icons link to their commands for this session; no links without one', () => {
+  const s = statusText(base({ sid: 'abc' }), 156)
+  for (const c of ['model', 'effort', 'autocompact']) expect(s).toContain(`\x1b]8;;sessioncolour://${c}?s=abc\x1b\\`)
+  expect(statusText(base({}), 156)).not.toContain('\x1b]8;;')
+  expect(visw(`\x1b]8;;sessioncolour://model?s=abc\x1b\\x\x1b]8;;\x1b\\`)).toBe(1)
+})
+
+test('a link is read as a run with its address, kept across a colour reset and ended by an empty link', () => {
+  expect(runs('\x1b[38;2;1;2;3m\x1b]8;;sessioncolour://model?s=x\x1b\\A\x1b[0m\x1b]8;;\x1b\\B')).toEqual([
+    { text: 'A', color: '#010203', href: 'sessioncolour://model?s=x' },
+    { text: 'B' },
+  ])
+})
+
+test("a recorded click is read as this session's command, the last one when several; other sessions' are not", () => {
+  const log = '10:00:00.1 sessioncolour://model?s=abc\n10:00:01.2 sessioncolour://effort?s=other\n'
+  expect(clickCommand(log, 'abc')).toBe('model')
+  expect(clickCommand(log, 'zzz')).toBe(null)
+  expect(clickCommand(`${log}10:00:02.0 sessioncolour://autocompact?s=abc\n`, 'abc')).toBe('autocompact')
+  expect(clickCommand('10:00:03.0 sessioncolour://rm?s=abc\n', 'abc')).toBe(null)
 })
