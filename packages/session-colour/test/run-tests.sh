@@ -43,5 +43,36 @@ grep -n -E '/tmp/|\$\.fs\.write' "$REPO/plugin/hooks/"*.ts* >"$TMP/w" \
   && no "the mod writes no files" "$(cat "$TMP/w")" \
   || ok "the mod writes no files"
 
+echo "click handler"
+# A click on a status-row icon opens a sessioncolour:// URL; the system hands it
+# to lib/click-handler.sh, which appends it to the clicks file the mod reads.
+H="$REPO/lib/click-handler.sh"
+CS="$TMP/xdg-state"; CF="$CS/session-colour/clicks"
+XDG_STATE_HOME="$CS" "$H" "sessioncolour://model?s=abc" 2>"$TMP/h1"
+XDG_STATE_HOME="$CS" "$H" "https://example.com/x" 2>>"$TMP/h1"
+[ "$(cat "$CF" 2>/dev/null)" = "sessioncolour://model?s=abc" ] \
+  && ok "the handler records a sessioncolour:// URL and ignores any other" \
+  || no "the handler records a sessioncolour:// URL and ignores any other" "clicks: $(cat "$CF" 2>&1) stderr: $(cat "$TMP/h1")"
+head -c 70000 /dev/zero | tr '\0' 'x' > "$CF"
+XDG_STATE_HOME="$CS" "$H" "sessioncolour://effort?s=abc"
+[ "$(cat "$CF")" = "sessioncolour://effort?s=abc" ] \
+  && ok "the clicks file starts over once it passes 64 KiB" \
+  || no "the clicks file starts over once it passes 64 KiB" "size $(wc -c < "$CF")"
+
+# post_install registers the handler for the scheme; post_uninstall takes it
+# back and leaves the other associations alone. Run here against temporary XDG
+# folders, with the hooks' own guard lifted.
+XC="$TMP/xdg-config"; XD="$TMP/xdg-data"; mkdir -p "$XC"
+printf '[Default Applications]\ntext/plain=other.desktop\n' > "$XC/mimeapps.list"
+q() { XDG_CONFIG_HOME="$XC" XDG_DATA_HOME="$XD" xdg-mime query default x-scheme-handler/sessioncolour 2>/dev/null; }
+( export XDG_CONFIG_HOME="$XC" XDG_DATA_HOME="$XD"; . "$REPO/manifest.sh"; post_install install ) >"$TMP/pi" 2>&1
+grep -q "Exec=\"$REPO/lib/click-handler.sh\" %u" "$XD/applications/session-colour-click.desktop" 2>/dev/null && [ "$(q)" = session-colour-click.desktop ] \
+  && ok "post_install registers lib/click-handler.sh for sessioncolour:// links" \
+  || no "post_install registers lib/click-handler.sh for sessioncolour:// links" "query: '$(q)' out: $(cat "$TMP/pi")"
+( export XDG_CONFIG_HOME="$XC" XDG_DATA_HOME="$XD"; . "$REPO/manifest.sh"; post_uninstall ) >"$TMP/pu" 2>&1; pu=$?
+[ "$pu" = 0 ] && [ ! -e "$XD/applications/session-colour-click.desktop" ] && [ -z "$(q)" ] && grep -q '^text/plain=other.desktop$' "$XC/mimeapps.list" \
+  && ok "post_uninstall removes the handler and keeps other associations" \
+  || no "post_uninstall removes the handler and keeps other associations" "query: '$(q)' list: $(cat "$XC/mimeapps.list") out: $(cat "$TMP/pu")"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

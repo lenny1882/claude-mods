@@ -76,6 +76,43 @@ verify_probe() {
 #   loginctl enable-linger "$USER" && systemctl --user restart "$PKG.service"
 # }
 
+# The status rows' model, effort and auto-compact icons are links to
+# sessioncolour://<command>?s=<session id>. This registers lib/click-handler.sh
+# as the system's handler for the scheme (a .desktop file and the xdg-mime
+# default), so a click reaches the clicks file the mod reads. Where xdg-mime is
+# missing (macOS, a desktop without xdg-utils) the icons stay, not clickable,
+# and the install goes on. Safe to run again: it rewrites the same file.
+CLICK_DESKTOP="session-colour-click.desktop"
+post_install() {
+  if ! command -v xdg-mime >/dev/null 2>&1; then
+    echo "  xdg-mime not found: the status-row icons are not clickable"
+    return 0
+  fi
+  local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  mkdir -p "$apps" || return 1
+  printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=session-colour icon clicks' \
+    "Exec=\"$REPO/lib/click-handler.sh\" %u" 'NoDisplay=true' 'Terminal=false' \
+    'MimeType=x-scheme-handler/sessioncolour;' > "$apps/$CLICK_DESKTOP" || return 1
+  xdg-mime default "$CLICK_DESKTOP" x-scheme-handler/sessioncolour || return 1
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" 2>/dev/null
+  return 0
+}
+
+# Takes the handler back: the .desktop file, its entry in the desktop-file
+# cache and the scheme's line in mimeapps.list, leaving every other
+# association as it was.
+post_uninstall() {
+  local apps="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  local list="${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"
+  rm -f "$apps/$CLICK_DESKTOP"
+  # The cache post_install rebuilt still names the handler until rebuilt again.
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" 2>/dev/null
+  if [ -f "$list" ]; then
+    sed -i '/^x-scheme-handler\/sessioncolour=/d' "$list" || return 1
+  fi
+  return 0
+}
+
 # Optional. Runs when install.sh stops after pre_install has run, with $1 the
 # mode and $2 the reason, so services pre_install stopped are not left down.
 # Skipped when KIT_SKIP_MACHINE_HOOKS=1.

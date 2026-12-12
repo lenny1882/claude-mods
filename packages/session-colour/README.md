@@ -21,17 +21,26 @@ that are each versioned, released and installed on their own.
   so a `/color` line shows in the conversation when it changes the bar.
 - **Status rows under the prompt:**
 
-      ROW 1  folder ▶  branch                     model · effort | context
-      ROW 2  GSD milestone · phase · plan      ◷ 5h% (reset) ↑rate   ▦ 7d% (reset)
+      ROW 1  folder ▶  branch                ◀ ⛁ context ◀ ▣ model  ◔ effort
+      ROW 2  GSD milestone · phase · plan     ◀ ◷ 5h% / ↑rate reset ◀ ▦ 7d% reset
       ROW 3              session-colour ↑ v1.2.0     (only when an update waits)
 
-  The folder block is in the folder's colour. Context and the two rate-limit
-  windows turn amber from 60% and red from 85%. The climb rate per hour (`↑3%`) shows
-  once the five-hour figure has ten minutes of samples and is rising. Effort
-  shows from the session's first request. Narrow terminals drop the reset
-  times, then the rate, then the model, then cut the branch or GSD text.
-- The rows need a Nerd Font for the arrows, the branch glyph and the window
-  icons.
+  The folder block is in the folder's colour; the right-hand blocks open with
+  a left-facing arrow in their own colour. Context and the five-hour window
+  turn amber from 60% and red from 85%. The weekly block's colour follows the
+  percentage expected at its reset, at the rate the window has been used so
+  far: green under 50%, dark yellow to 75%, dark orange to 90%, red from 90%.
+  The climb rate per hour (`↑3%`) shows once the five-hour figure has ten
+  minutes of samples and is rising. Reset times are dimmed, and read `HH:MM`
+  today, `Thu HH:MM` within six days, `18/12 HH:MM` beyond. Effort shows from
+  the session's first request. Narrow terminals drop the reset times, then the
+  rate, then the model, then cut the branch or GSD text.
+- **Clickable icons.** A click on the context icon runs `/autocompact`, on the
+  model icon `/model`, on the effort icon `/effort`, in that session. Linux
+  with xdg-utils only: the icons are links to `sessioncolour://`, a scheme the
+  install registers with `xdg-mime`; without it the icons show and do nothing.
+  The terminal draws its own underline under each link.
+- The rows need a Nerd Font for the arrows, the branch glyph and the icons.
 
 ## Install
 
@@ -94,15 +103,24 @@ from a downloaded tarball as well as a clone — no git needed.
   The colour last set is kept in the session's `$.state`, so a reload of the
   mod does not run `/color` again.
 - **The rows.** A `ui.render` hook on the `StatusLine` site, asked with or
-  without a `statusLine` setting. Each row is built as the shell build's
-  `statusline-project.sh` built it, then drawn as `Text` runs in a `Box`, the
-  right group pushed to the edge by the layout. Fields: `$.session.root()`,
+  without a `statusLine` setting. Each row is built as SGR-styled text, with
+  an OSC 8 link around each icon, then drawn as `Text` runs (a `Link` around
+  each icon's) in a `Box`, the right group pushed to the edge by the layout. Fields: `$.session.root()`,
   `model()` (the id named as `Opus 5.5`), `usage()` for context and the
   rate-limit windows, effort from `turn.step` on the main loop, the branch from
   `git rev-parse`, the GSD position from the nearest `.planning/STATE.md`, and
   the update row from the daily release check's state files. The five-hour
   samples are kept in `$.state`; the shell build's for the same session
   (`~/.claude/statusline-state/<session id>.5h`) are merged in once.
+- **Icon clicks.** The status line draws Box, Text and Link only, so a click
+  cannot reach the mod directly. Each icon is an OSC 8 link to
+  `sessioncolour://<command>?s=<session id>`; the system hands it to
+  `lib/click-handler.sh`, registered by `post_install` in `manifest.sh` (a
+  `.desktop` file in `~/.local/share/applications` and the
+  `x-scheme-handler/sessioncolour` default), which appends the URL to
+  `~/.local/state/session-colour/clicks`. Each session reads that file every
+  400 ms while it grows and runs the command of a click naming it. Uninstall
+  removes the `.desktop` file and the default.
 - **Not carried over** from the shell build: the `✻` extended-thinking marker
   (no reader in the mod API) and the `RC` badge. The shell build itself, its
   hooks, `statusLine` setting and registry, is not removed by this package.

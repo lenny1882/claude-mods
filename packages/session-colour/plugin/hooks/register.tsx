@@ -19,13 +19,13 @@
 // session, so the mod finds its own pid there and drops any claim whose pid
 // `kill -0` no longer finds. That file's format is undocumented.
 //
-// The status rows are what the shell script printed, built the same way, as
-// SGR-styled text a row; the `StatusLine` hook then draws each row as `Text`
-// runs in a `Box`, the right group pushed to the right edge by the layout
-// rather than by a counted run of spaces:
+// The status rows are built as SGR-styled text a row, with an OSC 8 link
+// around each clickable icon; the `StatusLine` hook then draws each row as
+// `Text` runs (a `Link` around each icon's) in a `Box`, the right group pushed
+// to the right edge by the layout rather than by a counted run of spaces:
 //
-//   ROW 1  folder → branch                    model · effort | context
-//   ROW 2  GSD phase                           5h% (reset) ↑rate   7d% (reset)
+//   ROW 1  folder → branch               ◀ context ◀ model  effort
+//   ROW 2  GSD phase                      ◀ 5h% / ↑rate reset ◀ 7d% reset
 //   ROW 3            session-colour ↑ v1.2.0            (only when one is waiting)
 //
 // Not carried over: the ✻ extended-thinking marker (no reader in the mod API)
