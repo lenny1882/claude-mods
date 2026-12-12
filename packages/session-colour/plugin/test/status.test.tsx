@@ -1,43 +1,18 @@
 import { expect, test } from 'claude-code/testing'
 
-import type { Fields } from '../hooks/register'
-import { COLUMNS_TO_SITE, atStr, burnRate, claim, fmtTokens, gsdText, mergeSamples, modelName, parseSamples, release, runs, statusRows, statusText, sweep } from '../hooks/register'
+import { atStr, burnRate, claim, fmtTokens, gsdText, mergeSamples, modelName, parseSamples, release, runs, statusRows, statusText, sweep } from '../hooks/register'
+import { CASES, base } from './cases'
 import { GOLDEN } from './golden'
 
-// The inputs test/make-golden.sh gave the shell build for each golden case.
-const FH = 1893456000
-const WK = 1894000000
-const base = (over: Partial<Fields>): Fields => ({
-  project: 'proj',
-  colour: 'purple',
-  branch: 'feature/status-rows',
-  gsd: 'v2.0 · 3 of 5 (Status rows) · 2/4',
-  model: 'Opus 5.5 (1M context)',
-  effort: 'xhigh',
-  ctxUsed: 130500,
-  ctxMax: 1000000,
-  ctxPct: 13,
-  fhPct: 42,
-  fhReset: FH,
-  wkPct: 71,
-  wkReset: WK,
-  burn: '',
-  badge: '',
-  now: Math.floor(Date.now() / 1000),
-  ...over,
-})
-const CASES: Record<string, Fields> = {
-  wide: base({}),
-  narrow: base({}),
-  tight: base({}),
-  hot: base({ model: 'Sonnet 5.5', effort: '', ctxUsed: 180000, ctxMax: 200000, ctxPct: 90, fhPct: 88, wkPct: 61 }),
-  plain: base({ project: 'plain', branch: '', gsd: '', model: 'Haiku 5.5', effort: 'low', ctxUsed: 847, ctxMax: 200000, ctxPct: 0, fhPct: 3, wkPct: 1 }),
-}
-
-// The goldens' widths are the terminal's (COLUMNS); the site's are four short.
-test('the rows match what the shell build printed, byte for byte, at every width', () => {
-  expect(GOLDEN.length).toBe(Object.keys(CASES).length)
-  for (const g of GOLDEN) expect(`${g.name}: ${statusText(CASES[g.name] as Fields, g.columns - COLUMNS_TO_SITE)}`).toBe(`${g.name}: ${g.text}`)
+// The goldens are the mod's own output, written by test/make-golden.sh; rerun
+// it after a change to the rows is kept.
+test('the rows match the goldens, byte for byte, at every width', () => {
+  expect(GOLDEN.map(g => g.name)).toEqual(Object.keys(CASES))
+  for (const g of GOLDEN) {
+    const c = CASES[g.name] as { columns: number; fields: Parameters<typeof statusText>[0] }
+    expect(g.columns).toBe(c.columns)
+    expect(`${g.name}: ${statusText(c.fields, c.columns)}`).toBe(`${g.name}: ${g.text}`)
+  }
 })
 
 test('a waiting update adds a third row, centred, naming the package', () => {
@@ -59,12 +34,13 @@ test('the climb rate needs ten minutes of samples, counts upward only, and a dro
   expect(dropped.samples).toEqual([[1700, 2]])
 })
 
-test('reset times: now once past, the time today, a weekday within six days, a date beyond', () => {
+test('reset times: now once past, the time today, a weekday within six days, day/month beyond', () => {
   const now = Math.floor(new Date(2026, 11, 10, 9, 0).getTime() / 1000)
   expect(atStr(now - 1, now)).toBe('now')
   expect(atStr(Math.floor(new Date(2026, 11, 10, 14, 5).getTime() / 1000), now)).toBe('14:05')
   expect(atStr(Math.floor(new Date(2026, 11, 12, 8, 0).getTime() / 1000), now)).toBe('Sat 08:00')
-  expect(atStr(Math.floor(new Date(2026, 11, 28, 8, 0).getTime() / 1000), now)).toBe('28 Dec 08:00')
+  expect(atStr(Math.floor(new Date(2026, 11, 28, 8, 0).getTime() / 1000), now)).toBe('28/12 08:00')
+  expect(atStr(Math.floor(new Date(2027, 0, 5, 8, 0).getTime() / 1000), now)).toBe('05/01 08:00')
 })
 
 test('token counts: whole, k and M with one decimal, a trailing .0 dropped', () => {

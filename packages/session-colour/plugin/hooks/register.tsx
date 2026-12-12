@@ -220,11 +220,10 @@ export function mergeSamples(older: Sample[], own: Sample[]): Sample[] {
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
  * When a window resets, in local 24-hour time: `HH:MM` today, `Thu HH:MM`
- * within six days, `18 Dec HH:MM` beyond that, `now` once past. Seconds.
+ * within six days, `18/12 HH:MM` beyond that, `now` once past. Seconds.
  */
 export function atStr(ts: number, now: number): string {
   if (ts <= now) return 'now'
@@ -233,7 +232,7 @@ export function atStr(ts: number, now: number): string {
   const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
   if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return hm
   if (ts - now < 518400) return `${DAYS[d.getDay()]} ${hm}`
-  return `${pad2(d.getDate())} ${MONTHS[d.getMonth()]} ${hm}`
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${hm}`
 }
 
 /** A token count as 847, 130.5k or 1M: one decimal, a trailing .0 dropped. */
@@ -299,11 +298,6 @@ const PL_WARN = '255;179;0'
 const PL_CRIT = '255;82;82'
 const PL_GIT_ALT = '78;107;31'
 const PL_DEFAULT = '46;125;50'
-
-// The StatusLine site's `columns` is already the footer's own width, four
-// short of the terminal's: the inset the shell build took off COLUMNS by hand
-// (3 columns of layout it could not see, 1 of the footer's padding).
-export const COLUMNS_TO_SITE = 4
 
 const fg = (rgb: string) => `${ESC}38;2;${rgb}m`
 const bg = (rgb: string) => `${ESC}48;2;${rgb}m`
