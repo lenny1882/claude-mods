@@ -1,6 +1,6 @@
 hover-time - 1.0.0-rc1
 id-notes 1.2.0 1.3.0-rc2
-notice-log - 1.0.0-rc1
+notice-log - 1.0.0-rc2
 org-label - 1.0.0-rc2
 related-items - 1.0.0-rc2
 shell-buttons - 1.0.0-rc3
