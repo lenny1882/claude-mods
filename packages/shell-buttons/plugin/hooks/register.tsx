@@ -13,6 +13,17 @@
 // Claude Code raises the code-block hook only for top-level fences, so a fence
 // inside a list item is first lifted out of the list (`liftFences`).
 //
+// An untagged fence that is no command and no slash command holds either text
+// to copy (a message for another session, lines for a file) or text to read (a
+// banner, output, a listing, a mock-up), and nothing in its shape tells which.
+// So it is recognised: `$.model.classify` reads the fence with the line before
+// it in the reply, which the reply hook records for each fence before Claude
+// Code asks about it. Text to copy gets Copy. Text to read is not code, so it
+// is drawn as its own lines, as written, with no code-block styling and no
+// button. A failed or unclear answer keeps Copy, as before. The answer waits
+// about a second, and what follows the fence waits with it; each answer is
+// kept, so a redraw asks nothing.
+//
 // A block with a button is marked by a cyan border in the reply's gutter, the
 // two columns left of its text under the reply's bullet, one `▕▏` beside each
 // row of its code and its button row, as related-items borders its list: a
@@ -110,6 +121,58 @@ export function buttonsFor(language: string, source: string): 'command' | 'text'
   // A lower-case program name followed by an option (`tool sub --flag`).
   if (/^[a-z][a-z0-9._-]*$/.test(word) && /\s--?[a-z]/.test(first)) return 'command'
   return 'text'
+}
+
+/** Whether the block's first word is a Claude Code slash command. */
+export function isSlash(source: string): boolean {
+  const first = (source.split('\n').find(l => l.trim() !== '') ?? '').trim()
+  return /^\/[\w:-]+$/.test(first.split(/\s+/)[0] ?? '')
+}
+
+/**
+ * Each top-level fence in a reply, as `[source, line]`: its source as `asText`
+ * gives it, and the last non-blank line before it ('' when none).
+ */
+export function fenceLines(text: string): [string, string][] {
+  const lines = text.split('\n')
+  const out: [string, string][] = []
+  let prev = ''
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as string
+    const open = /^(`{3,}|~{3,})/.exec(line)
+    if (!open) {
+      if (line.trim() !== '') prev = line.trim()
+      continue
+    }
+    const mark = open[1] as string
+    const body: string[] = []
+    for (i++; i < lines.length && (lines[i] as string).trimEnd() !== mark; i++) body.push(lines[i] as string)
+    out.push([asText(body.join('\n')), prev])
+    prev = ''
+  }
+  return out
+}
+
+// What the classifier is asked, and its two labels.
+const LABELS = ['to-copy', 'to-read']
+function question(line: string, text: string): string {
+  return (
+    'A reply showed this fenced block. Is the reader meant to copy it somewhere ' +
+    '(paste into a file, a setting, another session, a prompt), or only to read it ' +
+    '(output, a listing, an example, a preview, a heading)?\n\n' +
+    `Line before the block: ${line}\n\nBlock:\n${text.slice(0, 4000)}`
+  )
+}
+
+// The line before each fence, from the replies the reply hook has seen, and
+// each answer the classifier gave; both keyed by content and cleared past a
+// bound so a long session does not grow them without end.
+const BOUND = 500
+const before = new Map<string, string>()
+const answers = new Map<string, Promise<'copy' | 'read'>>()
+function remember<V>(map: Map<string, V>, key: string, value: V): void {
+  if (map.size >= BOUND) map.clear()
+  map.set(key, value)
 }
 
 /** The cells a character takes: two for wide East Asian characters and emoji, else one. */
@@ -276,10 +339,12 @@ export const register: Register = on => {
   })
 
   // Fences inside list items are lifted to the top level, so the code-block
-  // hook below is raised for them too.
+  // hook below is raised for them too; and the line before each fence is
+  // kept for the classifier.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (e.props.isSummary) return next(e)
     const lifted = liftFences(e.props.text)
+    for (const [source, line] of fenceLines(lifted)) remember(before, source, line)
     return lifted === e.props.text ? next(e) : next({ ...e, props: { ...e.props, text: lifted } })
   })
 
@@ -293,6 +358,27 @@ export const register: Register = on => {
     // left gutter, and keeps a gutter of the same width at the right. The code
     // gets the room between the two, and wraps there.
     const width = Math.max(1, (e.viewport?.columns ?? 80) - 2 * GUTTER)
+    // An untagged fence that is no command: text to copy, or text to read.
+    if (kind === 'text' && language === '' && !isSlash(source)) {
+      const line = before.get(text) ?? ''
+      const key = `${line}\n${text}`
+      let answer = answers.get(key)
+      if (answer === undefined) {
+        answer = $.model.classify(question(line, text), LABELS).then(
+          label => (label === 'to-read' ? 'read' : 'copy'),
+          () => 'copy' as const,
+        )
+        remember(answers, key, answer)
+      }
+      // Text to read is not code: its own lines, as written.
+      if ((await answer) === 'read') {
+        return (
+          <Box flexDirection="column" width={width}>
+            <Text>{text}</Text>
+          </Box>
+        )
+      }
+    }
     // One bar per row of code, and one for the button row under it.
     const rows = codeRows(text, width) + 1
     const copied = kind === 'command' ? forTerminal(source) : text

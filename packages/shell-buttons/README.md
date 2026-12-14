@@ -41,8 +41,17 @@ Which blocks:
   any other language (`python`, `json`, …) is code to read and is left alone.
   A Claude Code slash command (`/plugin …`) gets Copy but no Run: it is typed
   at the prompt, not run in bash.
-  Untagged output or a mock-up gets Copy too: nothing in the block tells it
-  from text to paste.
+- **An untagged block that is not a command** is recognised as text to copy
+  (a message for another session, lines for a file or a setting) or text to
+  read (a banner such as `GSD ► RESEARCH DECISION`, output, a listing, a
+  mock-up). A small model reads the block with the line before it in the
+  reply. Text to copy gets Copy. Text to read is not code, so it is drawn as
+  its own lines, exactly as written, with no code-block styling and no button;
+  the stored reply and `/copy` keep the fence. When the model gives no answer,
+  the block gets Copy. The answer takes about a second (median 0.9 s, at most
+  about 2 s), and the rest of the reply waits for it; a block drawn again is
+  not asked about again. Each answer counts in the session's cost, as any
+  model call a mod makes does.
 - **Run** goes under the commands among them: a shell block, or an untagged
   block whose first line starts with `!` or `$`, a command word (`cd`, `git`,
   `ssh`, `mkdir`, …), a `NAME=value` assignment, a path to a program, a `{ … }`
@@ -113,7 +122,10 @@ Four hooks in `plugin/hooks/register.tsx`:
   list item to the top level, unindented, with a blank line before and after,
   and passes the rewritten text on. Claude Code raises `CodeBlock` only for
   top-level fences, so a command given under a numbered step would otherwise
-  get no buttons. The stored reply is unchanged.
+  get no buttons. It also keeps the last non-blank line before each fence,
+  keyed by the fence's content, for the classifier below; Claude Code draws a
+  finished reply through this hook before it asks about the reply's fences.
+  The stored reply is unchanged.
 - **`ui.render` on `CodeBlock`** (raised on the terminal only), once a fence
   has closed and has something to copy: draws the source with `Code` (the
   engine's highlighter, with the fence's language) and a row of plain
@@ -126,8 +138,13 @@ Four hooks in `plugin/hooks/register.tsx`:
   width less both gutters, and the bar count is worked out from each line's
   length at that width, wrapping at spaces and mid-word for a word wider than
   the row. Copy calls `$.ui.copy`; Run joins `\`-continued lines, holds the
-  command in a module variable and toasts. Other blocks go to Claude Code
-  unchanged.
+  command in a module variable and toasts. An untagged block that is neither
+  a command nor a slash command is first put to `$.model.classify` (the
+  engine's small fast model) with the line before it and the labels `to-copy`
+  and `to-read`; `to-read` draws the block as one plain `Text` of its lines,
+  and any other answer, or a failed request, draws it with Copy. Answers are
+  kept by content in a module variable, cleared past 500 entries. Other blocks
+  go to Claude Code unchanged.
 - **`ui.render` on `PromptHint`** reads the hint line under the prompt. Its
   wording changes in bash mode, the only sign of it a mod can see; when it
   changes to one naming bash or shell while a command is held, the hook

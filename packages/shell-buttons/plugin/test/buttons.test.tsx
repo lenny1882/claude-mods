@@ -123,6 +123,7 @@ test('the border runs one bar per row, long lines wrapped between the gutters, a
 
 test('text to paste gets Copy alone, and Copy takes it whole', async ($, on) => {
   on('ui.render', engine as never)
+  on('model.classify', () => ({ value: 'to-copy' }) as never)
   const copied: string[] = []
   on('ui.copy', (_, e) => (copied.push((e as { text: string }).text), { value: { isCopied: true } }) as never)
   const ui = await $.ui.mount(BLOCK('markdown', '! not a command, a heading\n## 10. Next\n') as never)
@@ -133,6 +134,65 @@ test('text to paste gets Copy alone, and Copy takes it whole', async ($, on) => 
   await paste.press({ key: 'copy' })
   expect(copied).toEqual(['## 10. Replace the hook\nBody text'])
   await paste.unmount()
+})
+
+const REPLY = (text: string) => ({
+  plugin: 'shell-buttons',
+  component: 'AssistantMessage',
+  requestId: `a-${text.length}`,
+  props: { text, isFirstOfReply: true },
+  surface: 'terminal',
+})
+
+test('an untagged fence read as display text is drawn as its own lines, with no code block or button', async ($, on) => {
+  on('ui.render', engine as never)
+  const asked: string[] = []
+  on('model.classify', (_, e) => (asked.push((e as { text: string }).text), { value: 'to-read' }) as never)
+  const ui = await $.ui.mount(BLOCK('', 'GSD ► RESEARCH DECISION\n') as never)
+  expect(await ui.findAll({ type: 'Button' })).toEqual([])
+  expect(await ui.findAll({ type: 'Code' })).toEqual([])
+  // The lines as written, uncoloured, without the trailing newline the
+  // engine's own drawing would keep.
+  const texts = (await ui.findAll({ type: 'Text' })) as Node[]
+  expect(texts.map(textOf)).toEqual(['GSD ► RESEARCH DECISION'])
+  for (const t of texts) expect(t.props.color).toBeUndefined()
+  expect(asked.length).toBe(1)
+  await ui.unmount()
+  // Commands, slash commands, markdown and other languages are never asked about.
+  for (const b of [
+    BLOCK('', '! git push origin main'),
+    BLOCK('bash', 'ls'),
+    BLOCK('', '/plugin disable id-notes@id-notes'),
+    BLOCK('markdown', '**A note.**'),
+    BLOCK('python', 'print(1)'),
+  ]) {
+    const other = await $.ui.mount(b as never)
+    await other.unmount()
+  }
+  expect(asked.length).toBe(1)
+})
+
+test('text read as for copying keeps Copy, asked with the line before the fence; a failed answer keeps Copy', async ($, on) => {
+  on('ui.render', engine as never)
+  const asked: string[] = []
+  on('model.classify', (_, e) => {
+    const text = (e as { text: string }).text
+    asked.push(text)
+    if (text.includes('no answer')) throw new Error('request failed')
+    return { value: 'to-copy' } as never
+  })
+  const reply = REPLY('Paste this into the new session:\n\n```\nTake your instructions from maestro-drive-02\n```\n')
+  const message = await $.ui.mount(reply as never)
+  const ui = await $.ui.mount(BLOCK('', 'Take your instructions from maestro-drive-02\n') as never)
+  expect(((await ui.findAll({ type: 'Button' })) as Node[]).map(b => b.props.label)).toEqual(['Copy'])
+  expect(asked.length).toBe(1)
+  expect(asked[0]).toContain('Line before the block: Paste this into the new session:')
+  expect(asked[0]).toContain('Take your instructions from maestro-drive-02')
+  await ui.unmount()
+  await message.unmount()
+  const failed = await $.ui.mount(BLOCK('', 'no answer for this one\n') as never)
+  expect(((await failed.findAll({ type: 'Button' })) as Node[]).map(b => b.props.label)).toEqual(['Copy'])
+  await failed.unmount()
 })
 
 test('Copy says "Copy failed" when the clipboard was not written', async ($, on) => {
