@@ -4,4 +4,4 @@ notice-log - 1.0.0-rc2
 org-label - 1.0.0-rc2
 related-items - 1.0.0-rc2
 session-colour - 1.0.0-rc1
-shell-buttons - 1.0.0-rc3
+shell-buttons - 1.0.0-rc4
