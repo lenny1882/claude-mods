@@ -69,9 +69,10 @@ gave go here; a step the task needs is done, not listed.
   itself.
 - Numbering runs on across the whole session and never repeats. Carry on from
   the highest F-number used so far, so `F3` still means the same item an hour
-  later.
-- Omit the list entirely when nothing was held back. Skipping a message does
-  not reset the count.
+  later. That is for you to pick by; outside the list's own lines, never use an
+  F-number on its own: say what the item is.
+- Omit the list entirely when nothing was held back, and after a yes-or-no or
+  single-fact answer. Skipping a message does not reset the count.
 - If you are also asking a question, it goes above the list as a plain
   sentence, never as a numbered item.
 
