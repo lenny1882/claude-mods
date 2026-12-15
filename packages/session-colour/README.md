@@ -19,6 +19,10 @@ that are each versioned, released and installed on their own.
   the folder's last session ends. With all eight held by other folders the bar
   keeps Claude Code's default. The mod runs `/color` itself at session start,
   so a `/color` line shows in the conversation when it changes the bar.
+- **After `/clear`, `/resume`, `/branch` or `/rewind`** the bar is in the
+  colour again as soon as the command returns, before the next prompt. A
+  `/clear` keeps the folder's colour: it ends the conversation, not the
+  session.
 - **Status rows under the prompt:**
 
       ROW 1  folder ▶  branch                ◀ ⛁ context ◀ ▣ model  ◔ effort
@@ -97,11 +101,19 @@ from a downloaded tarball as well as a clone — no git needed.
   comes from Claude Code's `<config dir>/sessions/<pid>.json`, an undocumented
   file; a claim whose pid `kill -0` no longer finds is dropped, so a crashed
   session does not hold its colour. A resumed session takes the colour its
-  transcript restores the bar to, when no other folder holds it.
+  transcript restores the bar to, when no other folder holds it. A `/clear`
+  goes on under a new session id with no `session.start`: `session.end` with
+  reason `clear` keeps the claim, and the `session.load` hook moves it to the
+  new id with its pid.
 - **The bar.** `$.command.run({ command: 'color' })`, because the terminal
   draws no `$.theme`, which is also why only the eight `/color` names reach it.
   The colour last set is kept in the session's `$.state`, so a reload of the
-  mod does not run `/color` again.
+  mod does not run `/color` again. A session swap puts the bar back on
+  Claude Code's default after the `session.load` hook has run, so that hook
+  only queues the colour. A `command.run` hook runs the queued `/color` once
+  `/clear`, `/resume`, `/branch` or `/rewind` returns. A swap that no typed
+  command made gets its colour when the next turn ends, and so does a
+  `/color` that failed, which the mod writes to the debug log.
 - **The rows.** A `ui.render` hook on the `StatusLine` site, asked with or
   without a `statusLine` setting. Each row is built as SGR-styled text, with
   an OSC 8 link around each icon, then drawn as `Text` runs (a `Link` around
