@@ -2,8 +2,8 @@
 # What this package installs. Sourced by install.sh and uninstall.sh.
 #
 # This is the mod variant: a Claude Code plugin with a hooks module, in
-# plugin/. Nothing is copied into ~/.claude and nothing goes into settings.json
-# by hand. install.sh writes .claude-plugin/marketplace.json beside this file,
+# plugin/. Nothing is copied into ~/.claude, and the only key it sets in
+# settings.json is outputStyle (settings_merge below). install.sh writes .claude-plugin/marketplace.json beside this file,
 # naming plugin/ by a relative path, then runs `claude plugin marketplace add`
 # on this directory and `claude plugin install` at user scope. Claude Code then
 # reads the plugin from plugin/ in place, so update.sh unpacking a new release
@@ -32,7 +32,32 @@ STATE_DIRS=()
 
 REGISTRATIONS=(
   "plugin related-items@related-items, read from plugin/ in this directory"
+  "outputStyle: one of the plugin's styles, by its related-items: name"
 )
+
+# Claude Code names a plugin's output styles with the plugin's prefix, so
+# outputStyle has to say "related-items:Stay in step (concise)": the bare
+# "Stay in step (concise)" named the user-level copies an older install
+# placed, and loads nothing now they are gone. install.sh pipes settings.json
+# through settings_merge, which sets the concise style when outputStyle is
+# unset, rewrites the two old bare names to their prefixed forms, and leaves
+# any other style alone. update.sh gets this by running install.sh.
+# uninstall.sh pipes it through settings_unmerge, which removes outputStyle
+# only when it names one of the two prefixed styles.
+STYLE_PREFIX="$MOD:"
+settings_merge() {
+  jq --arg p "$STYLE_PREFIX" '
+    if .outputStyle == null then .outputStyle = $p + "Stay in step (concise)"
+    elif .outputStyle == "Stay in step" or .outputStyle == "Stay in step (concise)"
+      then .outputStyle = $p + .outputStyle
+    else . end'
+}
+settings_unmerge() {
+  jq --arg p "$STYLE_PREFIX" '
+    if .outputStyle == $p + "Stay in step" or .outputStyle == $p + "Stay in step (concise)"
+      then del(.outputStyle)
+    else . end'
+}
 
 # A mod is registered through Claude Code's plugin system, not settings.json
 # hook entries, so the update notice (a SessionStart entry there) is left out.

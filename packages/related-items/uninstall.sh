@@ -122,7 +122,7 @@ elif [ ! -f "$SETTINGS" ]; then
 elif ! jq empty "$SETTINGS" 2>/dev/null; then
   warn "$SETTINGS is not valid JSON — leaving it untouched."
   warn "Remove the hook entries whose command contains '$OWNS' or one of its script names by hand."
-elif confirm "  Remove this package's hook entries?"; then
+elif confirm "  Remove this package's entries?"; then
   cp "$SETTINGS" "$SETTINGS.bak-uninstall"
   # Match OWNS and each installed script's basename, each as a whole word, as
   # install.sh does: a package bundling several hooks removes the entries of
@@ -132,6 +132,9 @@ elif confirm "  Remove this package's hook entries?"; then
       for entry in ${FILES[@]+"${FILES[@]}"}; do basename "${entry#*:}"; done
     } | sort -u | jq -R . | jq -s .
   )
+  # The manifest's own settings, set by its settings_merge, come out through
+  # its settings_unmerge.
+  unmerge_own() { if declare -F settings_unmerge >/dev/null; then settings_unmerge; else cat; fi; }
   tmp=$(mktemp)
   # shellcheck disable=SC2088  # a literal ~, as install.sh wrote it into settings.json
   jq --argjson owns "$owns_json" --arg notice "~/.local/share/$PKG/update-check.sh session-start" '
@@ -145,7 +148,7 @@ elif confirm "  Remove this package's hook entries?"; then
       | .hooks |= with_entries(select((.value | type) != "array" or (.value | length) > 0))
       | (if (.hooks // null) == {} then del(.hooks) else . end)
     else . end
-  ' "$SETTINGS" > "$tmp" && mv "$tmp" "$SETTINGS"
+  ' "$SETTINGS" | unmerge_own > "$tmp" && mv "$tmp" "$SETTINGS"
   ok "cleaned; previous file saved as $SETTINGS.bak-uninstall"
 else
   ok "left alone"

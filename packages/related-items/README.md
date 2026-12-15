@@ -76,6 +76,17 @@ Re-running the installer is safe and is how you upgrade. It merges into
 touches its own entries. If Claude Code is already running, `/hooks` forces a
 settings reload.
 
+The installer, and `update.sh` through it, manages `outputStyle`:
+
+- unset: set to `related-items:Stay in step (concise)`
+- `Stay in step` or `Stay in step (concise)`: rewritten to
+  `related-items:Stay in step` or `related-items:Stay in step (concise)`, the
+  names Claude Code gives a plugin's styles; the bare names load nothing
+- any other style: left alone
+
+`--dry-run` shows that change. `uninstall.sh` removes `outputStyle` only when
+it names one of the two `related-items:` styles.
+
 ## Update
 
     ./update.sh                  check, ask, upgrade, reinstall
