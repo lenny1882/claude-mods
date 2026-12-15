@@ -16,6 +16,9 @@ export type View = {
   badge?: string
   // The colour this session last put the prompt bar on.
   barColour?: string | null
+  // A colour to put the bar on when the next turn ends: one a swap claimed,
+  // or one whose /color failed.
+  pendingColour?: string | null
   // Whether the shell build's samples for this session have been merged in.
   seeded?: boolean
 }

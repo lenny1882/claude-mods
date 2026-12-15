@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { atStr, burnRate, claim, clickCommand, fmtTokens, gsdText, mergeSamples, modelName, parseSamples, release, runs, statusRows, statusText, sweep, visw } from '../hooks/register'
+import { atStr, burnRate, claim, clickCommand, fmtTokens, gsdText, mergeSamples, modelName, parseSamples, rekey, release, runs, statusRows, statusText, sweep, visw } from '../hooks/register'
 import { CASES, base } from './cases'
 import { GOLDEN } from './golden'
 
@@ -165,4 +165,97 @@ test("a recorded click is read as this session's command, the last one when seve
   expect(clickCommand(log, 'zzz')).toBe(null)
   expect(clickCommand(`${log}10:00:02.0 sessioncolour://autocompact?s=abc\n`, 'abc')).toBe('autocompact')
   expect(clickCommand('10:00:03.0 sessioncolour://rm?s=abc\n', 'abc')).toBe(null)
+})
+
+test("a /clear's session.end keeps the claim; any other end releases it", async ($, on) => {
+  let reg: unknown = { blue: { dir: '/x/proj', sessions: { old: 41, other: 42 } } }
+  let version = 1
+  on('store.get', () => ({ value: reg, version }))
+  on('store.set', (_, e) => {
+    reg = e.value
+    version += 1
+    return { value: { isSet: true, version } }
+  })
+  on('session.id', () => ({ value: 'old' }) as never)
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
+  await $.session.end({ reason: 'clear', sessionId: 'old', resume: {} } as never)
+  expect(reg).toEqual({ blue: { dir: '/x/proj', sessions: { old: 41, other: 42 } } })
+  await $.session.end({ reason: 'prompt_input_exit', sessionId: 'old', resume: {} } as never)
+  expect(reg).toEqual({ blue: { dir: '/x/proj', sessions: { other: 42 } } })
+})
+
+test("a session's claim moves to its new id with its pid, the colour named; an id with no claim moves nothing", () => {
+  const reg = { blue: { dir: '/x/proj', sessions: { old: 41, other: 42 } }, red: { dir: '/y', sessions: { s: 7 } } }
+  expect(rekey(reg, 'old', 'new')).toEqual({
+    reg: { blue: { dir: '/x/proj', sessions: { new: 41, other: 42 } }, red: { dir: '/y', sessions: { s: 7 } } },
+    colour: 'blue',
+  })
+  expect(rekey(reg, 'gone', 'new')).toEqual({ reg, colour: null })
+})
+
+test("a colour queued by a /clear is put on the bar as the next turn ends, once; a failed /color is logged and tried again", async ($, on) => {
+  // What the session.load hook leaves after a /clear moved blue to the new id.
+  let v: { barColour?: string | null; pendingColour?: string | null } = { colour: 'blue', barColour: null, pendingColour: 'blue' } as never
+  let version = 1
+  on('state.get', () => ({ value: { value: v, version } }) as never)
+  on('state.set', (_, e) => {
+    v = e.value as never
+    version += 1
+    return { value: { isSet: true, version } } as never
+  })
+  const ran: string[] = []
+  let refuse = true
+  on('command.run', (_, e) => {
+    ran.push(`${e.command} ${e.args}`)
+    if (refuse) throw new Error('busy')
+    return { text: '' } as never
+  })
+  const logged: string[] = []
+  on('ui.log', (_, e) => {
+    logged.push(`${(e as { to?: string }).to}: ${(e as { text: string }).text}`)
+    return { value: undefined } as never
+  })
+  on('turn.complete', (_, e) => ({ text: (e as { answer: string }).answer, reason: 'answer' }) as never)
+  const turn = (id: string) => $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId: id, reason: 'answer' } as never)
+  await turn('t1')
+  expect(ran).toEqual(['color blue'])
+  // A hook that throws is skipped, so the call fails as having no answer.
+  expect(logged).toEqual(['debug: session-colour: /color blue failed: HooksError: no implementation for command.run'])
+  refuse = false
+  await turn('t2')
+  await turn('t3')
+  expect(ran).toEqual(['color blue', 'color blue'])
+  expect([v.barColour, v.pendingColour]).toEqual(['blue', null])
+})
+
+test('a colour queued by a /clear or /resume goes on the bar once that command returns, before any prompt; other commands leave it queued', async ($, on) => {
+  let v: { barColour?: string | null; pendingColour?: string | null } = { colour: 'blue', barColour: null, pendingColour: 'blue' } as never
+  let version = 1
+  on('state.get', () => ({ value: { value: v, version } }) as never)
+  on('state.set', (_, e) => {
+    v = e.value as never
+    version += 1
+    return { value: { isSet: true, version } } as never
+  })
+  const ran: string[] = []
+  on('command.run', (_, e) => {
+    ran.push(`${e.command} ${e.args}`)
+    return { text: '' } as never
+  })
+  const settle = async () => {
+    for (let i = 0; i < 40 && v.pendingColour !== null; i++) await new Promise(r => setTimeout(r, 5))
+  }
+  const run = (command: string) => $.command.run({ command, args: '' } as never)
+  await run('model')
+  await settle()
+  expect(ran).toEqual(['model '])
+  expect(v.pendingColour).toEqual('blue')
+  await run('clear')
+  await settle()
+  expect(ran).toEqual(['model ', 'clear ', 'color blue'])
+  expect([v.barColour, v.pendingColour]).toEqual(['blue', null])
+  v = { ...v, barColour: null, pendingColour: 'red' } as never
+  await run('resume')
+  await settle()
+  expect(ran).toEqual(['model ', 'clear ', 'color blue', 'resume ', 'color red'])
 })

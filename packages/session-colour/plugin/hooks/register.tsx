@@ -19,6 +19,13 @@
 // session, so the mod finds its own pid there and drops any claim whose pid
 // `kill -0` no longer finds. That file's format is undocumented.
 //
+// `/clear` ends the conversation but not the process, which goes on under a
+// new session id with no `session.start`. `session.end` (reason `clear`) keeps
+// the claim, and `session.load`, around the swap, moves it to the new id. The
+// `/clear` then puts the bar back on its default, so `/color` runs again once
+// the `/clear` returns, before any prompt, and the new transcript records the
+// colour for a later resume. `/resume`, `/branch` and a rewind pass the same `session.load`.
+//
 // The status rows are built as SGR-styled text a row, with an OSC 8 link
 // around each clickable icon; the `StatusLine` hook then draws each row as
 // `Text` runs (a `Link` around each icon's) in a `Box`, the right group pushed
@@ -55,6 +62,9 @@ export const RGB: Record<string, string> = {
 }
 
 const STORE_KEY = 'registry'
+
+/** The commands that swap the session, after which the queued colour goes on the bar. */
+const SWAP_COMMANDS = new Set(['clear', 'resume', 'branch', 'rewind'])
 
 // --- the registry --------------------------------------------------------------
 
@@ -114,6 +124,25 @@ export function release(reg: Registry, sid: string): Registry {
     if (Object.keys(sessions).length > 0) out[colour] = { dir: c.dir, sessions }
   }
   return out
+}
+
+/**
+ * The registry with one session's claim moved to another id, as after a
+ * `/clear`, its pid kept; and the colour it holds, or null when it held none.
+ */
+export function rekey(reg: Registry, from: string, to: string): { reg: Registry; colour: string | null } {
+  const out: Registry = {}
+  let colour: string | null = null
+  for (const [c, v] of Object.entries(reg)) {
+    const sessions = { ...v.sessions }
+    if (from in sessions) {
+      sessions[to] = sessions[from] as number
+      delete sessions[from]
+      colour = c
+    }
+    out[c] = { dir: v.dir, sessions }
+  }
+  return { reg: out, colour }
 }
 
 /** The colour a folder holds, if any. */
@@ -667,8 +696,11 @@ async function changeRegistry($: EngineInterface, change: (reg: Registry) => Pro
   return {}
 }
 
-/** Claims the folder's colour and puts the prompt bar on it. */
-async function claimColour($: EngineInterface): Promise<void> {
+/**
+ * Claims the folder's colour and puts the prompt bar on it, or, with `defer`,
+ * leaves that for the end of the next turn.
+ */
+async function claimColour($: EngineInterface, defer = false): Promise<void> {
   const dir = await $.session.root()
   const sid = await $.session.id()
   const cfg = await configDir($)
@@ -688,15 +720,53 @@ async function claimColour($: EngineInterface): Promise<void> {
   const before = (await read($, view)).barColour
   await update($, view, v => ({ ...v, colour }))
   if (colour !== null && colour !== before && colour !== restored) {
+    if (defer) await update($, view, v => ({ ...v, pendingColour: colour }))
+    else await setBar($, colour)
+  } else if (colour !== null) await update($, view, v => ({ ...v, barColour: colour, pendingColour: null }))
+}
+
+/**
+ * Runs `/color` and records the bar's colour once it has run. A failure goes
+ * to the debug log and leaves the colour queued for the end of the next turn.
+ */
+async function setBar($: EngineInterface, colour: string): Promise<void> {
+  try {
     await $.command.run({ command: 'color', args: colour })
-    await update($, view, v => ({ ...v, barColour: colour }))
-  } else if (colour !== null) await update($, view, v => ({ ...v, barColour: colour }))
+    await update($, view, v => ({ ...v, barColour: colour, pendingColour: null }))
+  } catch (err) {
+    $.ui.log(`session-colour: /color ${colour} failed: ${String(err)}`, { to: 'debug' })
+    await update($, view, v => ({ ...v, pendingColour: colour }))
+  }
 }
 
 /** Releases this session's claim; the colour goes when no session of the folder is left. */
 async function releaseColour($: EngineInterface): Promise<void> {
   const sid = await $.session.id()
   await changeRegistry($, async reg => release(reg, sid))
+}
+
+/**
+ * Moves the claim of the session the process left to the one it is in now,
+ * and queues its colour for when the swapping command returns, or else the
+ * end of the next turn; claims afresh when the
+ * old id held none (a `/resume`, whose `session.end` released it).
+ *
+ * A `/clear` puts the bar back on its default after this hook has run, so a
+ * `/color` here does not hold, and the bar's saved colour no longer says
+ * what the bar shows.
+ */
+async function followSwap($: EngineInterface, from: string): Promise<void> {
+  const to = await $.session.id()
+  if (to === from) return
+  let colour: string | null = null
+  await changeRegistry($, async reg => {
+    const r = rekey(reg, from, to)
+    colour = r.colour
+    return r.reg
+  })
+  await update($, view, v => ({ ...v, barColour: null }))
+  if (colour === null) return claimColour($, true)
+  await update($, view, v => ({ ...v, colour, pendingColour: colour }))
 }
 
 /** Reads the fields that change outside a turn: the branch, the GSD position, the update badge. */
@@ -759,7 +829,6 @@ async function startUpdateCheck($: EngineInterface): Promise<void> {
 async function watchClicks($: EngineInterface): Promise<void> {
   const home = (await $.env.get('HOME')) ?? ''
   const file = `${(await $.env.get('XDG_STATE_HOME')) ?? `${home}/.local/state`}/session-colour/clicks`
-  const sid = await $.session.id()
   let seen = (await $.fs.stat(file).catch(() => null))?.size ?? 0
   let busy = false
   $.clock.every(400, () => {
@@ -771,7 +840,8 @@ async function watchClicks($: EngineInterface): Promise<void> {
       const text = String(await $.fs.read(file).catch(() => ''))
       const fresh = st.size > seen ? text.slice(seen) : text
       seen = st.size
-      const command = clickCommand(fresh, sid)
+      // Read each time: a `/clear` puts the session under a new id.
+      const command = clickCommand(fresh, await $.session.id())
       if (command !== null) await $.command.run({ command }).catch(() => undefined)
     })().finally(() => {
       busy = false
@@ -790,10 +860,34 @@ export const register: Register = on => {
     return result
   })
 
+  // A `/clear` keeps the process, so the claim stays for `session.load` to move.
   on('session.end', async ($, e, next) => {
-    await releaseColour($).catch(() => undefined)
+    if (e.reason !== 'clear') await releaseColour($).catch(() => undefined)
     return next(e)
   })
+
+  on('session.load', async ($, e, next) => {
+    const from = await $.session.id()
+    const result = await next(e)
+    if (result.skip === undefined) await followSwap($, from).catch(() => undefined)
+    return result
+  }).catch(($, e, next) => next(e)) // a failure here never stops the swap
+
+  // The colour a swap queued goes on the bar once the command that swapped
+  // returns, before any prompt: by then the command has finished whatever it
+  // does to the bar. It is not awaited, so the command's own run never waits
+  // on the `/color` started inside it. A swap no command made (`/rewind`'s
+  // picker, a plan) still gets its colour as the next turn ends.
+  on('command.run', async ($, e, next) => {
+    const result = await next(e)
+    if (SWAP_COMMANDS.has(e.command)) {
+      void (async () => {
+        const pending = (await read($, view)).pendingColour
+        if (typeof pending === 'string') await setBar($, pending)
+      })().catch(() => undefined)
+    }
+    return result
+  }).catch(($, e, next) => next(e)) // a failure here never stops the command
 
   // Effort, as the main loop's requests name it.
   on('turn.step', async function* ($, e, next) {
@@ -807,6 +901,14 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
     void refresh($).catch(() => undefined)
+    // The colour a swap no command made queued, or a failed /color left, goes
+    // on the bar as the main loop's turn ends: the engine refuses
+    // `$.command.run` from a `prompt.submit` hook, which holds the turn it
+    // would wait on.
+    if (e.agentId === undefined) {
+      const pending = (await read($, view).catch(() => ({}) as View)).pendingColour
+      if (typeof pending === 'string') await setBar($, pending).catch(() => undefined)
+    }
     return result
   })
 
